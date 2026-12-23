@@ -1,0 +1,69 @@
+# docker compose --env-file .env up -d --build      (run inside deploy/)
+name: construction-erp
+
+x-api-env: &api-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://erp_app:${APP_DB_PASSWORD:?}@db:5432/erp
+  JWT_SECRET: ${JWT_SECRET:?}
+  APP_URL: ${APP_URL:?}
+  SMTP_URL: ${SMTP_URL:?}
+  MAIL_FROM: ${MAIL_FROM:?}
+  TRUST_PROXY: "true"
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: erp
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+    volumes: [dbdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -d, erp]
+      interval: 5s
+      retries: 20
+
+  migrate:
+    build: ../backend
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      <<: *api-env
+      MIGRATION_DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD}@db:5432/erp
+      SEED_EMAIL: ${SEED_EMAIL:-}
+      SEED_PASSWORD: ${SEED_PASSWORD:-}
+      SEED_COMPANY: ${SEED_COMPANY:-}
+      SEED_CURRENCY: ${SEED_CURRENCY:-TND}
+    command: sh -c "npx prisma migrate deploy && node dist/cli/db-grants.js && node dist/cli/seed.js"
+
+  api:
+    build: ../backend
+    restart: unless-stopped
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    environment: *api-env
+    volumes: [files:/data/storage]
+
+  web:
+    build: ../frontend
+    restart: unless-stopped
+    depends_on: [api]
+    # Terminate TLS in front of this port. The session cookie is Secure and needs HTTPS.
+    ports: ["127.0.0.1:${WEB_PORT:-8088}:80"]
+
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: erp
+    volumes:
+      - ./backup.sh:/usr/local/bin/backup.sh:ro
+      - ./backups:/backups
+      - files:/data/storage:ro
+    entrypoint: sh -c "while true; do backup.sh || echo 'BACKUP FAILED' >&2; sleep 86400; done"
+
+volumes:
+  dbdata:
+  files:

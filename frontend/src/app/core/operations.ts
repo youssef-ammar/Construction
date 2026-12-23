@@ -1,0 +1,103 @@
+export interface Summary {
+  projects: { total: number; active: number; completed: number; delayed: number; byStatus: { status: string; count: number }[]; progress: { id: string; name: string; progress: number }[] };
+  approvedBudgets?: { currency: string; total: string }[];
+  activeEmployees?: number;
+  money?: { id: string; name: string; currency: string; budget: string; spent: string; received: string; overBudget: boolean }[];
+  overdueTasks: number;
+  deadlines: { kind: string; title: string; date: string; projectId: string; project: string }[];
+  pending: number;
+  recent?: { id: string; action: string; by: string | null; at: string }[];
+}
+export interface PendingItem { type: 'daily_report' | 'phase_progress' | 'task' | 'leave' | 'timesheet'; id: string; projectId: string | null; title: string; by: string | null }
+export interface Phase {
+  id: string; name: string; weight: number; sortOrder: number; startDate: string | null; endDate: string | null; progress: number; budget?: string;
+  pending: { id: string; progress: number; note: string | null; by: string; mine: boolean }[];
+}
+export interface Milestone { id: string; name: string; phaseId: string | null; dueDate: string; completed: boolean }
+export interface Site { id: string; name: string; address: string | null; latitude: number | null; longitude: number | null }
+export interface Plan { progress: number | null; phases: Phase[]; milestones: Milestone[]; sites: Site[] }
+
+export const TASK_NEXT = {
+  TODO: ['IN_PROGRESS', 'BLOCKED', 'CANCELLED'],
+  IN_PROGRESS: ['TODO', 'BLOCKED', 'PENDING_REVIEW', 'CANCELLED'],
+  BLOCKED: ['TODO', 'IN_PROGRESS', 'CANCELLED'],
+  PENDING_REVIEW: ['IN_PROGRESS', 'APPROVED'],
+  APPROVED: ['COMPLETED', 'IN_PROGRESS'],
+  COMPLETED: ['IN_PROGRESS'],
+  CANCELLED: ['TODO'],
+} as const;
+export type TaskStatus = keyof typeof TASK_NEXT;
+export const TASK_STATUSES = Object.keys(TASK_NEXT) as TaskStatus[];
+export const PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
+
+export interface Task {
+  id: string; projectId: string; phaseId: string | null; title: string; description: string | null; status: TaskStatus;
+  priority: (typeof PRIORITIES)[number]; startDate: string | null; dueDate: string | null; estimatedHours: number; progress: number;
+  version: number; assignees: { id: string; name: string }[]; dependencyIds: string[];
+}
+export interface FileRef { id: string; name: string; mime: string; size: number; createdAt: string }
+export interface HistoryEntry { id: string; action: string; by: string | null; after: unknown; at: string }
+export interface TaskDetail extends Task {
+  actualHours: number; comments: { id: string; body: string; author: string; createdAt: string }[]; attachments: FileRef[]; history: HistoryEntry[];
+}
+export interface TaskOptions { users: { id: string; name: string }[]; phases: { id: string; name: string }[] }
+
+export const LINE_KINDS = ['LABOUR', 'WORK', 'MATERIAL', 'EQUIPMENT', 'DELIVERY'] as const;
+export interface ReportSummary { id: string; reportDate: string; status: string; site: string | null; author: string; workersPresent: number }
+export interface Report {
+  id: string; reportDate: string; status: 'DRAFT' | 'SUBMITTED' | 'APPROVED' | 'REJECTED'; siteId: string | null; site: string | null;
+  author: string; mine: boolean; weather: string | null; workersPresent: number; workingHours: number; workPerformed: string | null;
+  delays: string | null; problems: string | null; safetyIncidents: string | null; comments: string | null;
+  latitude: number | null; longitude: number | null; version: number; decidedBy: string | null; rejectionReason: string | null;
+  lines: { kind: (typeof LINE_KINDS)[number]; description: string; quantity: number | null; unit: string | null }[];
+  attachments: FileRef[]; history?: HistoryEntry[]; project?: string; company?: string;
+}
+
+export interface Employee {
+  id: string; reference: string; firstName: string; lastName: string; name: string; position: string | null; phone: string | null;
+  status: 'ACTIVE' | 'ON_LEAVE' | 'TERMINATED';
+}
+export interface EmployeeDetail extends Employee {
+  email: string | null; department: string | null; departmentId: string | null; employmentDate: string | null;
+  emergencyName: string | null; emergencyPhone: string | null; address?: string | null; userId?: string | null; attachments?: FileRef[];
+  projects: { id: string; name: string }[]; certifications: { id: string; name: string; issuer: string | null; expiresOn: string | null }[];
+}
+export interface Compensation { monthlySalary: string; hourlyRate: string; dailyRate: string; overtimeMultiplier: number; currency: string }
+export interface Team { id: string; name: string; supervisorId: string | null; supervisor: string | null; projectId: string | null; project: string | null; memberIds: string[]; members: string[] }
+
+export const ATTENDANCE = ['PRESENT', 'ABSENT', 'SICK', 'LEAVE'] as const;
+export interface AttendanceSheet {
+  date: string;
+  phases: { id: string; name: string }[];
+  rows: { employeeId: string; name: string; position: string | null; self: boolean; record: { status: string; hours: number; overtimeHours: number; note: string | null } | null }[];
+}
+export interface MyWork {
+  employee: { id: string; name: string } | null;
+  today: string;
+  projects: { id: string; name: string }[];
+  openCheckIn: { projectId: string; project: string; since: string } | null;
+  tasks: { id: string; projectId: string; title: string }[];
+  phases: { id: string; projectId: string; name: string }[];
+  attendance: { date: string; project: string; status: string; hours: number; overtimeHours: number }[];
+}
+export interface Leave { id: string; employee: string; type: string; startDate: string; endDate: string; reason: string | null; status: string; decisionNote: string | null; mine: boolean; canDecide: boolean }
+export interface Timesheet {
+  id: string; employee: string; weekStart: string; status: string; rejectionReason: string | null; mine: boolean; canDecide: boolean; hours: number;
+  entries: { projectId: string; project: string; taskId: string | null; phaseId: string | null; task: string | null; date: string; hours: number; overtimeHours: number }[];
+}
+export interface ClientRecord { id: string; name: string; contactName: string | null; email: string | null; phone: string | null; address: string | null; taxId: string | null }
+
+export const EXPENSE_CATEGORIES = ['MATERIALS', 'LABOUR', 'EQUIPMENT', 'SUBCONTRACTOR', 'TRANSPORT', 'OTHER'] as const;
+export interface MoneySummary {
+  currency: string; budget: string; spent: string; remaining: string; contractValue: string; received: string; clientOwes: string; cashBalance: string;
+  byCategory: { category: string; total: string }[];
+  byPhase: { phase: string | null; total: string }[];
+  byMonth: { month: string; total: string }[];
+  phases: { id: string; name: string }[];
+  unpriced: { days: number; employees: string[] };
+}
+export interface Expense {
+  id: string; date: string; amount: string; category: string; phaseId: string | null; phase: string | null; payee: string | null; note: string | null;
+  by: string; voided: boolean; voidReason: string | null; attachments: FileRef[];
+}
+export interface Payment { id: string; date: string; amount: string; note: string | null; by: string; voided: boolean; voidReason: string | null }

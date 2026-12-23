@@ -1,0 +1,39 @@
+import { Routes } from '@angular/router';
+import { permission, platformAdmin, signedIn } from './core/guards';
+
+const auth = () => import('./features/auth').then((m) => m.AuthPage);
+const admin = () => import('./features/admin');
+const workforce = () => import('./features/workforce');
+
+export const routes: Routes = [
+  { path: 'login', loadComponent: auth, data: { mode: 'login' } },
+  { path: 'forgot-password', loadComponent: auth, data: { mode: 'forgot' } },
+  { path: 'reset-password', loadComponent: auth, data: { mode: 'reset' } },
+  { path: 'print/:id/:reportId', canActivate: [signedIn], loadComponent: () => import('./features/reports').then((m) => m.ReportPrintPage) },
+  {
+    path: '',
+    canActivate: [signedIn],
+    loadComponent: () => import('./features/shell').then((m) => m.Shell),
+    children: [
+      { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+      { path: 'dashboard', loadComponent: () => import('./features/dashboard').then((m) => m.DashboardPage) },
+      { path: 'approvals', loadComponent: () => import('./features/dashboard').then((m) => m.ApprovalsPage) },
+      { path: 'my-work', loadComponent: () => import('./features/time').then((m) => m.MyWorkPage) },
+      { path: 'time', loadComponent: () => import('./features/time').then((m) => m.TimePage) },
+      { path: 'workforce', loadComponent: () => workforce().then((m) => m.WorkforcePage) },
+      { path: 'workforce/:employeeId', loadComponent: () => workforce().then((m) => m.EmployeePage) },
+      { path: 'clients', canActivate: [permission('projects.view')], loadComponent: () => workforce().then((m) => m.ClientsPage) },
+      { path: 'projects', loadComponent: () => import('./features/projects').then((m) => m.ProjectsPage) },
+      { path: 'projects/:id/reports/:reportId', loadComponent: () => import('./features/reports').then((m) => m.ReportPage) },
+      { path: 'projects/:id', loadComponent: () => import('./features/projects').then((m) => m.ProjectPage) },
+      { path: 'projects/:id/:tab', loadComponent: () => import('./features/projects').then((m) => m.ProjectPage) },
+      { path: 'users', canActivate: [permission('users.view')], loadComponent: () => import('./features/users').then((m) => m.UsersPage) },
+      { path: 'roles', canActivate: [permission('roles.view')], loadComponent: () => import('./features/roles').then((m) => m.RolesPage) },
+      { path: 'company', canActivate: [permission('company.view')], loadComponent: () => admin().then((m) => m.CompanyPage) },
+      { path: 'audit', canActivate: [permission('audit.view')], loadComponent: () => admin().then((m) => m.AuditPage) },
+      { path: 'platform', canActivate: [platformAdmin], loadComponent: () => admin().then((m) => m.PlatformPage) },
+      { path: 'profile', loadComponent: () => import('./features/profile').then((m) => m.ProfilePage) },
+    ],
+  },
+  { path: '**', redirectTo: '' },
+];

@@ -1,0 +1,23 @@
+import { Prisma } from '@prisma/client';
+import type { Tx } from '../../common/database/database';
+import { dayCost, hourlyCostRate } from './pay';
+
+/**
+ * Prices attendance rows. A row keeps the rate it was first priced at, so correcting hours or raising
+ * someone's pay later does not rewrite what earlier days cost. Rows without a rate stay unpriced.
+ */
+export async function priceAttendance(tx: Tx, where: Prisma.AttendanceWhereInput): Promise<void> {
+  const rows = await tx.attendance.findMany({ where });
+  const pay = new Map(
+    (await tx.employeeCompensation.findMany({ where: { employeeId: { in: rows.map((r) => r.employeeId) } } })).map((p) => [p.employeeId, p]),
+  );
+  for (const row of rows) {
+    const current = pay.get(row.employeeId) ?? null;
+    const rate = row.costRate ?? hourlyCostRate(current);
+    const multiplier = row.overtimeMultiplier ?? current?.overtimeMultiplier ?? new Prisma.Decimal(1);
+    await tx.attendance.update({
+      where: { id: row.id },
+      data: rate ? { costRate: rate, overtimeMultiplier: multiplier, cost: dayCost(row.hours, row.overtimeHours, rate, multiplier) } : { cost: null },
+    });
+  }
+}

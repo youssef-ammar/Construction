@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.angular/
+.env
+deploy/.env
+backend/.pgdata/
+backend/storage/
+test-results/
+playwright-report/
+backups/
+*.log

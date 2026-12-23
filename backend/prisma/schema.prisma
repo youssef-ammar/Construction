@@ -1,0 +1,895 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("MIGRATION_DATABASE_URL")
+}
+
+enum CompanyStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum RoleScope {
+  COMPANY
+  PROJECT
+}
+
+enum ProjectStatus {
+  PLANNING
+  PENDING_APPROVAL
+  ACTIVE
+  ON_HOLD
+  DELAYED
+  COMPLETED
+  CANCELLED
+}
+
+enum OverrideEffect {
+  ALLOW
+  DENY
+}
+
+model Company {
+  id                   String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name                 String
+  logoKey              String?       @map("logo_key")
+  address              String?
+  phone                String?
+  email                String?
+  taxId                String?       @map("tax_id")
+  currency             String        @default("TND") @db.Char(3)
+  timezone             String        @default("UTC")
+  language             String        @default("en")
+  fiscalYearStartMonth Int           @default(1) @map("fiscal_year_start_month")
+  defaultTaxRate       Decimal       @default(0) @map("default_tax_rate") @db.Decimal(5, 2)
+  settings             Json          @default("{}")
+  status               CompanyStatus @default(ACTIVE)
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  departments          Department[]
+  users                User[]
+  roles                Role[]
+  projects             Project[]
+
+  @@map("companies")
+}
+
+model Department {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  name      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  company   Company  @relation(fields: [companyId], references: [id])
+  users     User[]
+
+  rel_Employee_department Employee[] @relation("Employee_department")
+
+  @@unique([companyId, name])
+  @@unique([companyId, id])
+  @@map("departments")
+}
+
+model User {
+  id               String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId        String               @map("company_id") @db.Uuid
+  email            String               @unique
+  passwordHash     String               @map("password_hash")
+  firstName        String               @map("first_name")
+  lastName         String               @map("last_name")
+  phone            String?
+  avatarKey        String?              @map("avatar_key")
+  language         String               @default("en")
+  status           UserStatus           @default(ACTIVE)
+  isPlatformAdmin  Boolean              @default(false) @map("is_platform_admin")
+  departmentId     String?              @map("department_id") @db.Uuid
+  failedLoginCount Int                  @default(0) @map("failed_login_count")
+  lockedUntil      DateTime?            @map("locked_until") @db.Timestamptz(3)
+  lastLoginAt      DateTime?            @map("last_login_at") @db.Timestamptz(3)
+  createdAt        DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  company          Company              @relation(fields: [companyId], references: [id])
+  department       Department?          @relation(fields: [companyId, departmentId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  sessions         Session[]
+  resetTokens      PasswordResetToken[]
+  roles            UserRole[]
+  memberships      ProjectMember[]
+  overrides        PermissionOverride[]
+  managed          Project[]            @relation("Project_manager")
+  supervised       Project[]            @relation("Project_supervisor")
+
+  rel_PhaseMeasurement_submittedBy PhaseMeasurement[] @relation("PhaseMeasurement_submittedBy")
+  rel_PhaseMeasurement_decidedBy   PhaseMeasurement[] @relation("PhaseMeasurement_decidedBy")
+  rel_Task_createdBy               Task[]             @relation("Task_createdBy")
+  rel_TaskAssignee_user            TaskAssignee[]     @relation("TaskAssignee_user")
+  rel_TaskComment_author           TaskComment[]      @relation("TaskComment_author")
+  rel_Attachment_uploadedBy        Attachment[]       @relation("Attachment_uploadedBy")
+  rel_Employee_user                Employee[]         @relation("Employee_user")
+  rel_Attendance_recordedBy        Attendance[]       @relation("Attendance_recordedBy")
+  rel_LeaveRequest_requestedBy     LeaveRequest[]     @relation("LeaveRequest_requestedBy")
+  rel_LeaveRequest_decidedBy       LeaveRequest[]     @relation("LeaveRequest_decidedBy")
+  rel_Timesheet_decidedBy          Timesheet[]        @relation("Timesheet_decidedBy")
+  rel_DailyReport_author           DailyReport[]      @relation("DailyReport_author")
+  rel_DailyReport_decidedBy        DailyReport[]      @relation("DailyReport_decidedBy")
+  expenses                         Expense[]          @relation("Expense_createdBy")
+  clientPayments                   ClientPayment[]    @relation("ClientPayment_createdBy")
+
+  @@unique([companyId, id])
+  @@index([companyId, status])
+  @@map("users")
+}
+
+model Session {
+  id            String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String         @map("company_id") @db.Uuid
+  userId        String         @map("user_id") @db.Uuid
+  userAgent     String?        @map("user_agent")
+  ip            String?
+  revokedReason String?        @map("revoked_reason")
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt    DateTime       @map("last_used_at") @db.Timestamptz(3)
+  expiresAt     DateTime       @map("expires_at") @db.Timestamptz(3)
+  revokedAt     DateTime?      @map("revoked_at") @db.Timestamptz(3)
+  user          User           @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade)
+  tokens        RefreshToken[]
+
+  @@unique([companyId, id])
+  @@index([userId, revokedAt])
+  @@map("sessions")
+}
+
+model RefreshToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String    @map("company_id") @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  session   Session   @relation(fields: [companyId, sessionId], references: [companyId, id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String    @map("company_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  user      User      @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade)
+
+  @@map("password_reset_tokens")
+}
+
+model SecurityEvent {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String?  @map("company_id") @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  type      String
+  email     String?
+  ip        String?
+  userAgent String?  @map("user_agent")
+  metadata  Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([companyId, createdAt])
+  @@index([userId, createdAt])
+  @@map("security_events")
+}
+
+model Role {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String           @map("company_id") @db.Uuid
+  key         String
+  name        String
+  description String?
+  scope       RoleScope
+  isSystem    Boolean          @default(false) @map("is_system")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  company     Company          @relation(fields: [companyId], references: [id])
+  permissions RolePermission[]
+  users       UserRole[]
+  members     ProjectMember[]
+
+  @@unique([companyId, key])
+  @@unique([companyId, name])
+  @@unique([companyId, id])
+  @@map("roles")
+}
+
+model RolePermission {
+  companyId  String @map("company_id") @db.Uuid
+  roleId     String @map("role_id") @db.Uuid
+  permission String
+  role       Role   @relation(fields: [companyId, roleId], references: [companyId, id], onDelete: Cascade)
+
+  @@id([roleId, permission])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  companyId String   @map("company_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  roleId    String   @map("role_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade)
+  role      Role     @relation(fields: [companyId, roleId], references: [companyId, id], onDelete: Restrict)
+
+  @@id([userId, roleId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+model Project {
+  id              String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId       String               @map("company_id") @db.Uuid
+  reference       String
+  name            String
+  description     String?
+  location        String?
+  status          ProjectStatus        @default(PLANNING)
+  managerId       String?              @map("manager_id") @db.Uuid
+  startDate       DateTime?            @map("start_date") @db.Date
+  expectedEndDate DateTime?            @map("expected_end_date") @db.Date
+  contractValue   Decimal              @default(0) @map("contract_value") @db.Decimal(18, 3)
+  initialBudget   Decimal              @default(0) @map("initial_budget") @db.Decimal(18, 3)
+  currency        String               @db.Char(3)
+  archivedAt      DateTime?            @map("archived_at") @db.Timestamptz(3)
+  createdAt       DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+  company         Company              @relation(fields: [companyId], references: [id])
+  manager         User?                @relation("Project_manager", fields: [companyId, managerId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  members         ProjectMember[]
+  overrides       PermissionOverride[]
+
+  clientId                      String?             @map("client_id") @db.Uuid
+  projectType                   String?             @map("project_type")
+  supervisorId                  String?             @map("supervisor_id") @db.Uuid
+  actualEndDate                 DateTime?           @map("actual_end_date") @db.Date
+  client                        Client?             @relation("Project_client", fields: [companyId, clientId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  supervisor                    User?               @relation("Project_supervisor", fields: [companyId, supervisorId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  sites                         Site[]              @relation("Site_project")
+  phases                        ProjectPhase[]      @relation("ProjectPhase_project")
+  rel_Milestone_project         Milestone[]         @relation("Milestone_project")
+  tasks                         Task[]              @relation("Task_project")
+  rel_Attachment_project        Attachment[]        @relation("Attachment_project")
+  rel_Team_project              Team[]              @relation("Team_project")
+  rel_ProjectAssignment_project ProjectAssignment[] @relation("ProjectAssignment_project")
+  rel_Attendance_project        Attendance[]        @relation("Attendance_project")
+  rel_TimesheetEntry_project    TimesheetEntry[]    @relation("TimesheetEntry_project")
+  rel_DailyReport_project       DailyReport[]       @relation("DailyReport_project")
+  expenses                      Expense[]           @relation("Expense_project")
+  clientPayments                ClientPayment[]     @relation("ClientPayment_project")
+
+  @@unique([companyId, reference])
+  @@unique([companyId, id])
+  @@index([companyId, status])
+  @@map("projects")
+}
+
+model ProjectMember {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  projectId String   @map("project_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  roleId    String   @map("role_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  project   Project  @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+  user      User     @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade)
+  role      Role     @relation(fields: [companyId, roleId], references: [companyId, id], onDelete: Restrict)
+
+  @@unique([projectId, userId, roleId])
+  @@index([userId])
+  @@map("project_members")
+}
+
+model PermissionOverride {
+  id          String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String         @map("company_id") @db.Uuid
+  userId      String         @map("user_id") @db.Uuid
+  projectId   String?        @map("project_id") @db.Uuid
+  permission  String
+  effect      OverrideEffect
+  createdById String         @map("created_by_id") @db.Uuid
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  user        User           @relation(fields: [companyId, userId], references: [companyId, id], onDelete: Cascade)
+  project     Project?       @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("permission_overrides")
+}
+
+model AuditLog {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String?  @map("entity_id")
+  before     Json?
+  after      Json?
+  ip         String?
+  userAgent  String?  @map("user_agent")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([companyId, createdAt])
+  @@index([companyId, entityType, entityId])
+  @@map("audit_logs")
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  BLOCKED
+  PENDING_REVIEW
+  APPROVED
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum SheetStatus {
+  DRAFT
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  ON_LEAVE
+  TERMINATED
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  SICK
+  LEAVE
+}
+
+enum LeaveType {
+  ANNUAL
+  SICK
+  UNPAID
+  OTHER
+}
+
+enum LineKind {
+  LABOUR
+  WORK
+  MATERIAL
+  EQUIPMENT
+  DELIVERY
+}
+
+model Client {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  name        String
+  contactName String?   @map("contact_name")
+  email       String?
+  phone       String?
+  address     String?
+  taxId       String?   @map("tax_id")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  projects    Project[] @relation("Project_client")
+
+  @@unique([companyId, name])
+  @@unique([companyId, id])
+  @@map("clients")
+}
+
+model Site {
+  id                   String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId            String        @map("company_id") @db.Uuid
+  name                 String
+  address              String?
+  latitude             Decimal?      @db.Decimal(9, 6)
+  longitude            Decimal?      @db.Decimal(9, 6)
+  createdAt            DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  projectId            String        @map("project_id") @db.Uuid
+  project              Project       @relation("Site_project", fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+  rel_DailyReport_site DailyReport[] @relation("DailyReport_site")
+
+  @@unique([projectId, name])
+  @@unique([companyId, id])
+  @@map("sites")
+}
+
+model ProjectPhase {
+  id                       String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId                String             @map("company_id") @db.Uuid
+  name                     String
+  sortOrder                Int                @default(0) @map("sort_order")
+  weight                   Decimal            @default(1) @db.Decimal(6, 2)
+  startDate                DateTime?          @map("start_date") @db.Date
+  endDate                  DateTime?          @map("end_date") @db.Date
+  budget                   Decimal            @default(0) @db.Decimal(18, 3)
+  progress                 Int                @default(0)
+  createdAt                DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  projectId                String             @map("project_id") @db.Uuid
+  project                  Project            @relation("ProjectPhase_project", fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+  measurements             PhaseMeasurement[] @relation("PhaseMeasurement_phase")
+  rel_Milestone_phase      Milestone[]        @relation("Milestone_phase")
+  rel_Task_phase           Task[]             @relation("Task_phase")
+  rel_TimesheetEntry_phase TimesheetEntry[]   @relation("TimesheetEntry_phase")
+  expenses                 Expense[]          @relation("Expense_phase")
+  attendances              Attendance[]       @relation("Attendance_phase")
+
+  @@unique([companyId, id])
+  @@index([projectId])
+  @@map("project_phases")
+}
+
+model PhaseMeasurement {
+  id            String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String       @map("company_id") @db.Uuid
+  progress      Int
+  note          String?
+  status        ReviewStatus @default(PENDING)
+  decidedAt     DateTime?    @map("decided_at") @db.Timestamptz(3)
+  reason        String?
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  phaseId       String       @map("phase_id") @db.Uuid
+  phase         ProjectPhase @relation("PhaseMeasurement_phase", fields: [companyId, phaseId], references: [companyId, id], onDelete: Cascade)
+  submittedById String       @map("submitted_by_id") @db.Uuid
+  submittedBy   User         @relation("PhaseMeasurement_submittedBy", fields: [companyId, submittedById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  decidedById   String?      @map("decided_by_id") @db.Uuid
+  decidedBy     User?        @relation("PhaseMeasurement_decidedBy", fields: [companyId, decidedById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([phaseId, status])
+  @@map("phase_measurements")
+}
+
+model Milestone {
+  id          String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String        @map("company_id") @db.Uuid
+  name        String
+  dueDate     DateTime      @map("due_date") @db.Date
+  completedAt DateTime?     @map("completed_at") @db.Timestamptz(3)
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  projectId   String        @map("project_id") @db.Uuid
+  project     Project       @relation("Milestone_project", fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+  phaseId     String?       @map("phase_id") @db.Uuid
+  phase       ProjectPhase? @relation("Milestone_phase", fields: [companyId, phaseId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([projectId, dueDate])
+  @@map("milestones")
+}
+
+model Task {
+  id                           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId                    String           @map("company_id") @db.Uuid
+  title                        String
+  description                  String?
+  status                       TaskStatus       @default(TODO)
+  priority                     TaskPriority     @default(MEDIUM)
+  startDate                    DateTime?        @map("start_date") @db.Date
+  dueDate                      DateTime?        @map("due_date") @db.Date
+  estimatedHours               Decimal          @default(0) @map("estimated_hours") @db.Decimal(8, 2)
+  progress                     Int              @default(0)
+  version                      Int              @default(1)
+  createdAt                    DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                    DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  projectId                    String           @map("project_id") @db.Uuid
+  project                      Project          @relation("Task_project", fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+  phaseId                      String?          @map("phase_id") @db.Uuid
+  phase                        ProjectPhase?    @relation("Task_phase", fields: [companyId, phaseId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  createdById                  String           @map("created_by_id") @db.Uuid
+  createdBy                    User             @relation("Task_createdBy", fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  assignees                    TaskAssignee[]   @relation("TaskAssignee_task")
+  dependencies                 TaskDependency[] @relation("TaskDependency_task")
+  rel_TaskDependency_dependsOn TaskDependency[] @relation("TaskDependency_dependsOn")
+  comments                     TaskComment[]    @relation("TaskComment_task")
+  attachments                  Attachment[]     @relation("Attachment_task")
+  rel_TimesheetEntry_task      TimesheetEntry[] @relation("TimesheetEntry_task")
+
+  @@unique([companyId, id])
+  @@index([projectId, status])
+  @@index([companyId, dueDate])
+  @@map("tasks")
+}
+
+model TaskAssignee {
+  companyId String @map("company_id") @db.Uuid
+  taskId    String @map("task_id") @db.Uuid
+  task      Task   @relation("TaskAssignee_task", fields: [companyId, taskId], references: [companyId, id], onDelete: Cascade)
+  userId    String @map("user_id") @db.Uuid
+  user      User   @relation("TaskAssignee_user", fields: [companyId, userId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([taskId, userId])
+  @@index([userId])
+  @@map("task_assignees")
+}
+
+model TaskDependency {
+  companyId   String @map("company_id") @db.Uuid
+  taskId      String @map("task_id") @db.Uuid
+  task        Task   @relation("TaskDependency_task", fields: [companyId, taskId], references: [companyId, id], onDelete: Cascade)
+  dependsOnId String @map("depends_on_id") @db.Uuid
+  dependsOn   Task   @relation("TaskDependency_dependsOn", fields: [companyId, dependsOnId], references: [companyId, id], onDelete: Cascade)
+
+  @@id([taskId, dependsOnId])
+  @@map("task_dependencies")
+}
+
+model TaskComment {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId String   @map("company_id") @db.Uuid
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  taskId    String   @map("task_id") @db.Uuid
+  task      Task     @relation("TaskComment_task", fields: [companyId, taskId], references: [companyId, id], onDelete: Cascade)
+  authorId  String   @map("author_id") @db.Uuid
+  author    User     @relation("TaskComment_author", fields: [companyId, authorId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([taskId])
+  @@map("task_comments")
+}
+
+model Attachment {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String       @map("company_id") @db.Uuid
+  name         String
+  mime         String
+  size         Int
+  storageKey   String       @map("storage_key")
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  projectId    String?      @map("project_id") @db.Uuid
+  project      Project?     @relation("Attachment_project", fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+  taskId       String?      @map("task_id") @db.Uuid
+  task         Task?        @relation("Attachment_task", fields: [companyId, taskId], references: [companyId, id], onDelete: Cascade)
+  reportId     String?      @map("report_id") @db.Uuid
+  report       DailyReport? @relation("Attachment_report", fields: [companyId, reportId], references: [companyId, id], onDelete: Cascade)
+  employeeId   String?      @map("employee_id") @db.Uuid
+  employee     Employee?    @relation("Attachment_employee", fields: [companyId, employeeId], references: [companyId, id], onDelete: Cascade)
+  uploadedById String       @map("uploaded_by_id") @db.Uuid
+  uploadedBy   User         @relation("Attachment_uploadedBy", fields: [companyId, uploadedById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  expenseId    String?      @map("expense_id") @db.Uuid
+  expense      Expense?     @relation("Attachment_expense", fields: [companyId, expenseId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([taskId])
+  @@index([reportId])
+  @@index([employeeId])
+  @@map("attachments")
+}
+
+model Employee {
+  id                        String                 @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId                 String                 @map("company_id") @db.Uuid
+  reference                 String
+  firstName                 String                 @map("first_name")
+  lastName                  String                 @map("last_name")
+  phone                     String?
+  email                     String?
+  address                   String?
+  position                  String?
+  employmentDate            DateTime?              @map("employment_date") @db.Date
+  status                    EmploymentStatus       @default(ACTIVE)
+  emergencyName             String?                @map("emergency_name")
+  emergencyPhone            String?                @map("emergency_phone")
+  createdAt                 DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
+  departmentId              String?                @map("department_id") @db.Uuid
+  department                Department?            @relation("Employee_department", fields: [companyId, departmentId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  userId                    String?                @map("user_id") @db.Uuid
+  user                      User?                  @relation("Employee_user", fields: [companyId, userId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  attachments               Attachment[]           @relation("Attachment_employee")
+  compensations             EmployeeCompensation[] @relation("EmployeeCompensation_employee")
+  certifications            Certification[]        @relation("Certification_employee")
+  rel_Team_supervisor       Team[]                 @relation("Team_supervisor")
+  teams                     TeamMember[]           @relation("TeamMember_employee")
+  assignments               ProjectAssignment[]    @relation("ProjectAssignment_employee")
+  rel_Attendance_employee   Attendance[]           @relation("Attendance_employee")
+  rel_LeaveRequest_employee LeaveRequest[]         @relation("LeaveRequest_employee")
+  rel_Timesheet_employee    Timesheet[]            @relation("Timesheet_employee")
+
+  @@unique([companyId, reference])
+  @@unique([userId])
+  @@unique([companyId, id])
+  @@map("employees")
+}
+
+model EmployeeCompensation {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId          String   @map("company_id") @db.Uuid
+  monthlySalary      Decimal  @default(0) @map("monthly_salary") @db.Decimal(18, 3)
+  hourlyRate         Decimal  @default(0) @map("hourly_rate") @db.Decimal(18, 3)
+  overtimeMultiplier Decimal  @default(1.5) @map("overtime_multiplier") @db.Decimal(6, 2)
+  currency           String
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  employeeId         String   @map("employee_id") @db.Uuid
+  employee           Employee @relation("EmployeeCompensation_employee", fields: [companyId, employeeId], references: [companyId, id], onDelete: Cascade)
+  dailyRate          Decimal  @default(0) @map("daily_rate") @db.Decimal(18, 3)
+
+  @@unique([employeeId])
+  @@map("employee_compensations")
+}
+
+model Certification {
+  id         String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId  String    @map("company_id") @db.Uuid
+  name       String
+  issuer     String?
+  expiresOn  DateTime? @map("expires_on") @db.Date
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  employeeId String    @map("employee_id") @db.Uuid
+  employee   Employee  @relation("Certification_employee", fields: [companyId, employeeId], references: [companyId, id], onDelete: Cascade)
+
+  @@index([employeeId])
+  @@map("certifications")
+}
+
+model Team {
+  id           String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId    String       @map("company_id") @db.Uuid
+  name         String
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  projectId    String?      @map("project_id") @db.Uuid
+  project      Project?     @relation("Team_project", fields: [companyId, projectId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  supervisorId String?      @map("supervisor_id") @db.Uuid
+  supervisor   Employee?    @relation("Team_supervisor", fields: [companyId, supervisorId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  members      TeamMember[] @relation("TeamMember_team")
+
+  @@unique([companyId, name])
+  @@unique([companyId, id])
+  @@map("teams")
+}
+
+model TeamMember {
+  companyId  String   @map("company_id") @db.Uuid
+  teamId     String   @map("team_id") @db.Uuid
+  team       Team     @relation("TeamMember_team", fields: [companyId, teamId], references: [companyId, id], onDelete: Cascade)
+  employeeId String   @map("employee_id") @db.Uuid
+  employee   Employee @relation("TeamMember_employee", fields: [companyId, employeeId], references: [companyId, id], onDelete: Cascade)
+
+  @@id([teamId, employeeId])
+  @@map("team_members")
+}
+
+model ProjectAssignment {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId  String   @map("company_id") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  projectId  String   @map("project_id") @db.Uuid
+  project    Project  @relation("ProjectAssignment_project", fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+  employeeId String   @map("employee_id") @db.Uuid
+  employee   Employee @relation("ProjectAssignment_employee", fields: [companyId, employeeId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([projectId, employeeId])
+  @@index([employeeId])
+  @@map("project_assignments")
+}
+
+model Attendance {
+  id                 String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId          String           @map("company_id") @db.Uuid
+  date               DateTime         @db.Date
+  checkIn            DateTime?        @map("check_in") @db.Timestamptz(3)
+  checkOut           DateTime?        @map("check_out") @db.Timestamptz(3)
+  hours              Decimal          @default(0) @db.Decimal(8, 2)
+  overtimeHours      Decimal          @default(0) @map("overtime_hours") @db.Decimal(8, 2)
+  status             AttendanceStatus @default(PRESENT)
+  note               String?
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  projectId          String           @map("project_id") @db.Uuid
+  project            Project          @relation("Attendance_project", fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+  employeeId         String           @map("employee_id") @db.Uuid
+  employee           Employee         @relation("Attendance_employee", fields: [companyId, employeeId], references: [companyId, id], onDelete: Cascade)
+  recordedById       String           @map("recorded_by_id") @db.Uuid
+  recordedBy         User             @relation("Attendance_recordedBy", fields: [companyId, recordedById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  phaseId            String?          @map("phase_id") @db.Uuid
+  phase              ProjectPhase?    @relation("Attendance_phase", fields: [companyId, phaseId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  /// Hourly rate in force when the day was recorded; later pay changes never rewrite it.
+  costRate           Decimal?         @map("cost_rate") @db.Decimal(18, 6)
+  overtimeMultiplier Decimal?         @map("overtime_multiplier") @db.Decimal(6, 2)
+  cost               Decimal?         @db.Decimal(18, 3)
+
+  @@unique([employeeId, date, projectId])
+  @@index([projectId, date])
+  @@map("attendances")
+}
+
+model LeaveRequest {
+  id            String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String       @map("company_id") @db.Uuid
+  type          LeaveType
+  startDate     DateTime     @map("start_date") @db.Date
+  endDate       DateTime     @map("end_date") @db.Date
+  reason        String?
+  status        ReviewStatus @default(PENDING)
+  decidedAt     DateTime?    @map("decided_at") @db.Timestamptz(3)
+  decisionNote  String?      @map("decision_note")
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  employeeId    String       @map("employee_id") @db.Uuid
+  employee      Employee     @relation("LeaveRequest_employee", fields: [companyId, employeeId], references: [companyId, id], onDelete: Cascade)
+  requestedById String       @map("requested_by_id") @db.Uuid
+  requestedBy   User         @relation("LeaveRequest_requestedBy", fields: [companyId, requestedById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  decidedById   String?      @map("decided_by_id") @db.Uuid
+  decidedBy     User?        @relation("LeaveRequest_decidedBy", fields: [companyId, decidedById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([companyId, status])
+  @@index([employeeId, startDate])
+  @@map("leave_requests")
+}
+
+model Timesheet {
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId       String           @map("company_id") @db.Uuid
+  weekStart       DateTime         @map("week_start") @db.Date
+  status          SheetStatus      @default(DRAFT)
+  submittedAt     DateTime?        @map("submitted_at") @db.Timestamptz(3)
+  decidedAt       DateTime?        @map("decided_at") @db.Timestamptz(3)
+  rejectionReason String?          @map("rejection_reason")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  employeeId      String           @map("employee_id") @db.Uuid
+  employee        Employee         @relation("Timesheet_employee", fields: [companyId, employeeId], references: [companyId, id], onDelete: Cascade)
+  decidedById     String?          @map("decided_by_id") @db.Uuid
+  decidedBy       User?            @relation("Timesheet_decidedBy", fields: [companyId, decidedById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  entries         TimesheetEntry[] @relation("TimesheetEntry_timesheet")
+
+  @@unique([employeeId, weekStart])
+  @@unique([companyId, id])
+  @@index([companyId, status])
+  @@map("timesheets")
+}
+
+model TimesheetEntry {
+  id            String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String        @map("company_id") @db.Uuid
+  date          DateTime      @db.Date
+  hours         Decimal       @default(0) @db.Decimal(8, 2)
+  overtimeHours Decimal       @default(0) @map("overtime_hours") @db.Decimal(8, 2)
+  cost          Decimal?      @db.Decimal(18, 3)
+  costCurrency  String?       @map("cost_currency")
+  timesheetId   String        @map("timesheet_id") @db.Uuid
+  timesheet     Timesheet     @relation("TimesheetEntry_timesheet", fields: [companyId, timesheetId], references: [companyId, id], onDelete: Cascade)
+  projectId     String        @map("project_id") @db.Uuid
+  project       Project       @relation("TimesheetEntry_project", fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+  phaseId       String?       @map("phase_id") @db.Uuid
+  phase         ProjectPhase? @relation("TimesheetEntry_phase", fields: [companyId, phaseId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  taskId        String?       @map("task_id") @db.Uuid
+  task          Task?         @relation("TimesheetEntry_task", fields: [companyId, taskId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([timesheetId])
+  @@index([projectId])
+  @@map("timesheet_entries")
+}
+
+model DailyReport {
+  id              String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId       String       @map("company_id") @db.Uuid
+  reportDate      DateTime     @map("report_date") @db.Date
+  status          SheetStatus  @default(DRAFT)
+  weather         String?
+  workersPresent  Int          @default(0) @map("workers_present")
+  workingHours    Decimal      @default(0) @map("working_hours") @db.Decimal(8, 2)
+  workPerformed   String?      @map("work_performed")
+  delays          String?
+  problems        String?
+  safetyIncidents String?      @map("safety_incidents")
+  comments        String?
+  latitude        Decimal?     @db.Decimal(9, 6)
+  longitude       Decimal?     @db.Decimal(9, 6)
+  clientKey       String       @map("client_key") @db.Uuid
+  version         Int          @default(1)
+  submittedAt     DateTime?    @map("submitted_at") @db.Timestamptz(3)
+  decidedAt       DateTime?    @map("decided_at") @db.Timestamptz(3)
+  rejectionReason String?      @map("rejection_reason")
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+  projectId       String       @map("project_id") @db.Uuid
+  project         Project      @relation("DailyReport_project", fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+  siteId          String?      @map("site_id") @db.Uuid
+  site            Site?        @relation("DailyReport_site", fields: [companyId, siteId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  authorId        String       @map("author_id") @db.Uuid
+  author          User         @relation("DailyReport_author", fields: [companyId, authorId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  decidedById     String?      @map("decided_by_id") @db.Uuid
+  decidedBy       User?        @relation("DailyReport_decidedBy", fields: [companyId, decidedById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  attachments     Attachment[] @relation("Attachment_report")
+  lines           ReportLine[] @relation("ReportLine_report")
+
+  @@unique([companyId, clientKey])
+  @@unique([companyId, id])
+  @@index([projectId, reportDate])
+  @@map("daily_reports")
+}
+
+model ReportLine {
+  id          String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String      @map("company_id") @db.Uuid
+  kind        LineKind
+  description String
+  quantity    Decimal?    @db.Decimal(14, 3)
+  unit        String?
+  reportId    String      @map("report_id") @db.Uuid
+  report      DailyReport @relation("ReportLine_report", fields: [companyId, reportId], references: [companyId, id], onDelete: Cascade)
+
+  @@index([reportId])
+  @@map("report_lines")
+}
+
+enum ExpenseCategory {
+  MATERIALS
+  LABOUR
+  EQUIPMENT
+  SUBCONTRACTOR
+  TRANSPORT
+  OTHER
+}
+
+model Expense {
+  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String          @map("company_id") @db.Uuid
+  projectId   String          @map("project_id") @db.Uuid
+  phaseId     String?         @map("phase_id") @db.Uuid
+  date        DateTime        @db.Date
+  amount      Decimal         @db.Decimal(18, 3)
+  category    ExpenseCategory
+  payee       String?
+  note        String?
+  createdById String          @map("created_by_id") @db.Uuid
+  voidedAt    DateTime?       @map("voided_at") @db.Timestamptz(3)
+  voidReason  String?         @map("void_reason")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+  project     Project         @relation("Expense_project", fields: [companyId, projectId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  phase       ProjectPhase?   @relation("Expense_phase", fields: [companyId, phaseId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  createdBy   User            @relation("Expense_createdBy", fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  attachments Attachment[]    @relation("Attachment_expense")
+
+  @@unique([companyId, id])
+  @@index([projectId, date])
+  @@map("expenses")
+}
+
+model ClientPayment {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  projectId   String    @map("project_id") @db.Uuid
+  date        DateTime  @db.Date
+  amount      Decimal   @db.Decimal(18, 3)
+  note        String?
+  createdById String    @map("created_by_id") @db.Uuid
+  voidedAt    DateTime? @map("voided_at") @db.Timestamptz(3)
+  voidReason  String?   @map("void_reason")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  project     Project   @relation("ClientPayment_project", fields: [companyId, projectId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  createdBy   User      @relation("ClientPayment_createdBy", fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([companyId, id])
+  @@index([projectId, date])
+  @@map("client_payments")
+}
