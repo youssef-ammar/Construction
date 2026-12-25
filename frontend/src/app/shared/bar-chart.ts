@@ -30,12 +30,12 @@ export class BarChart implements OnDestroy {
     effect(() => {
       const dark = this.theme.dark();
       const rtl = this.language.current() === 'ar';
-      const [ink, grid, bar, tip] = dark ? ['#98a2b8', '#262e42', '#7d8cf5', '#2b3350'] : ['#5b6478', '#eceef3', '#4a5bd4', '#141b2d'];
+      const [ink, grid, bar, tip] = dark ? ['#9b9aa6', '#24262f', '#f59e2f', '#2a2c36'] : ['#66646d', '#eeebe4', '#d9720f', '#16171c'];
       const font = { family: "'Inter Variable', 'IBM Plex Sans Arabic', system-ui, sans-serif", size: 12 };
       this.chart?.destroy();
       this.chart = new Chart(this.canvas().nativeElement, {
         type: 'bar',
-        data: { labels: this.labels(), datasets: [{ label: this.title(), data: this.values(), backgroundColor: bar, hoverBackgroundColor: bar, borderRadius: 4, borderSkipped: 'start', maxBarThickness: 18 }] },
+        data: { labels: this.labels(), datasets: [{ label: this.title(), data: this.values(), backgroundColor: bar, hoverBackgroundColor: bar, borderRadius: 8, borderSkipped: 'start', maxBarThickness: 18 }] },
         options: {
           indexAxis: 'y',
           maintainAspectRatio: false,

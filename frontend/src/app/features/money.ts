@@ -13,6 +13,7 @@ import { formOpener } from '../shared/form-dialog';
 import { UI } from '../shared/material';
 import { MoneyPipe } from '../shared/money.pipe';
 import { PagedList } from '../shared/paged-list';
+import { Ring } from '../shared/ring';
 
 const req = [Validators.required];
 /** Up to three decimals (millimes). A comma works as the decimal mark. */
@@ -22,10 +23,20 @@ const normalised = (v: Record<string, unknown>) => ({ ...v, amount: String(v['am
 
 @Component({
   selector: 'app-money',
-  imports: [...UI, RouterLink, MoneyPipe, BarChart, DataTable, Paged],
+  imports: [...UI, RouterLink, MoneyPipe, BarChart, DataTable, Paged, Ring],
   template: `
     <app-state [loading]="summary.loading() && !summary.data()" [error]="summary.error()" (retry)="summary.load()" />
     @if (summary.data(); as m) {
+      @if (used(); as u) {
+        <mat-card appearance="outlined" class="burn mb-4">
+          <app-ring [value]="u.percent" [label]="'money.used' | translate" />
+          <div class="min-w-0">
+            <div class="burn-label">{{ 'money.spent' | translate }}</div>
+            <div class="burn-figure">{{ m.spent | money: m.currency }}</div>
+            <div class="burn-of">{{ 'money.budget' | translate }} · {{ m.budget | money: m.currency }}</div>
+          </div>
+        </mat-card>
+      }
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
         <div class="tile"><span class="icon-tile"><mat-icon>account_balance_wallet</mat-icon></span><span class="muted">{{ 'money.budget' | translate }}</span><b>{{ m.budget | money: m.currency }}</b></div>
         <div class="tile" data-status="PENDING"><span class="icon-tile"><mat-icon>shopping_cart</mat-icon></span><span class="muted">{{ 'money.spent' | translate }}</span><b>{{ m.spent | money: m.currency }}</b></div>
@@ -99,6 +110,11 @@ export class MoneyView implements OnInit {
       chart('money.byMonth', m.byMonth.map((r) => ({ label: r.month, total: r.total }))),
       ...(m.phases.length ? [chart('money.byPhase', m.byPhase.map((r) => ({ label: r.phase ?? this.word('plan.noPhase'), total: r.total })))] : []),
     ];
+  });
+
+  readonly used = computed(() => {
+    const m = this.summary.data();
+    return m && Number(m.budget) ? { percent: (Number(m.spent) / Number(m.budget)) * 100 } : null;
   });
 
   private readonly cancelled = (row: { voided: boolean; voidReason: string | null }) =>

@@ -16,6 +16,7 @@ import { MoneyPipe } from '../shared/money.pipe';
 import { Field, FormSpec, formOpener } from '../shared/form-dialog';
 import { UI } from '../shared/material';
 import { PagedList } from '../shared/paged-list';
+import { ProjectArt } from '../shared/skyline';
 import { confirmer } from '../shared/ui';
 
 /** Mirrors the API's transition model; the API remains the authority. */
@@ -77,7 +78,7 @@ function projectChoices() {
 }
 
 @Component({
-  imports: [...UI, RouterLink, MoneyPipe],
+  imports: [...UI, RouterLink, MoneyPipe, ProjectArt],
   template: `
     <app-page-header [heading]="'nav.projects' | translate">
       @if (auth.can('projects.create')) {
@@ -94,26 +95,26 @@ function projectChoices() {
         </mat-select></mat-form-field>
       <mat-checkbox (change)="list.filter('archived', $event.checked ? 'true' : '')">{{ 'projects.archived' | translate }}</mat-checkbox>
     </div>
-    <mat-card appearance="outlined">
-      <div class="table-scroll">
+    <div class="gallery">
+      <div>
         <table mat-table [dataSource]="list.items()">
           <ng-container matColumnDef="reference"><th mat-header-cell *matHeaderCellDef>{{ 'projects.reference' | translate }}</th>
             <td mat-cell *matCellDef="let p"><span class="muted mono">{{ p.reference }}</span></td></ng-container>
           <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>{{ 'common.name' | translate }}</th>
-            <td mat-cell *matCellDef="let p"><div class="person"><app-avatar [name]="p.name" /><a class="font-semibold" [routerLink]="['/projects', p.id]">{{ p.name }}</a></div></td></ng-container>
+            <td mat-cell *matCellDef="let p"><app-project-art [seed]="p.reference + p.name" /><a class="title" [routerLink]="['/projects', p.id]">{{ p.name }}</a></td></ng-container>
           <ng-container matColumnDef="status"><th mat-header-cell *matHeaderCellDef>{{ 'common.status' | translate }}</th>
             <td mat-cell *matCellDef="let p"><span class="badge" [attr.data-status]="p.status">{{ 'projectStatus.' + p.status | translate }}</span></td></ng-container>
           <ng-container matColumnDef="end"><th mat-header-cell *matHeaderCellDef>{{ 'projects.end' | translate }}</th>
-            <td mat-cell *matCellDef="let p">{{ p.expectedEndDate ?? '—' }}</td></ng-container>
+            <td mat-cell *matCellDef="let p"><small>{{ 'projects.end' | translate }}</small>{{ p.expectedEndDate ?? '—' }}</td></ng-container>
           <ng-container matColumnDef="budget"><th mat-header-cell *matHeaderCellDef>{{ 'projects.budget' | translate }}</th>
-            <td mat-cell *matCellDef="let p">{{ p.initialBudget | money: p.currency }}</td></ng-container>
+            <td mat-cell *matCellDef="let p"><small>{{ 'projects.budget' | translate }}</small>{{ p.initialBudget | money: p.currency }}</td></ng-container>
           <tr mat-header-row *matHeaderRowDef="columns"></tr>
           <tr mat-row *matRowDef="let row; columns: columns"></tr>
         </table>
       </div>
       <app-state [loading]="list.loading()" [error]="list.failed()" [empty]="!list.total()" (retry)="list.reload()" />
       <mat-paginator [length]="list.total()" [pageIndex]="list.page" [pageSize]="list.pageSize" [pageSizeOptions]="[10, 25, 50, 100]" (page)="list.paginate($event)" />
-    </mat-card>`,
+    </div>`,
 })
 export class ProjectsPage {
   readonly auth = inject(AuthService);
@@ -136,18 +137,32 @@ export class ProjectsPage {
 }
 
 @Component({
-  imports: [...UI, MoneyPipe, RouterLink, RouterLinkActive, MatTabsModule, MoneyView, PlanView, TasksView, ReportsView, AssignedView, AttendanceView],
+  imports: [...UI, MoneyPipe, RouterLink, RouterLinkActive, MatTabsModule, MoneyView, PlanView, TasksView, ReportsView, AssignedView, AttendanceView, ProjectArt],
   template: `
     @if (project(); as p) {
-      <app-page-header [heading]="p.name" [eyebrow]="p.reference">
-        <span class="badge" [attr.data-status]="p.status">{{ 'projectStatus.' + p.status | translate }}</span>
-        @if (auth.can('projects.update', p.id) && !p.archived) {
-          <button mat-stroked-button type="button" (click)="edit(p)"><mat-icon>edit</mat-icon>{{ 'common.edit' | translate }}</button>
-        }
-        @if (auth.can('projects.delete', p.id)) {
-          <button mat-stroked-button type="button" (click)="archive(p)"><mat-icon>{{ p.archived ? 'unarchive' : 'archive' }}</mat-icon>{{ (p.archived ? 'projects.restore' : 'projects.archive') | translate }}</button>
-        }
-      </app-page-header>
+      <header class="cover">
+        <app-project-art [seed]="p.reference + p.name" [wide]="true" />
+        <div class="cover-body">
+          <div class="min-w-0">
+            <div class="cover-ref" dir="ltr">{{ p.reference }}</div>
+            <h1>{{ p.name }}</h1>
+            <div class="cover-facts">
+              <span class="badge" [attr.data-status]="p.status">{{ 'projectStatus.' + p.status | translate }}</span>
+              @if (p.location) { <span><mat-icon aria-hidden="true">location_on</mat-icon>{{ p.location }}</span> }
+              @if (p.manager) { <span><mat-icon aria-hidden="true">person</mat-icon>{{ p.manager.name }}</span> }
+              @if (p.expectedEndDate) { <span><mat-icon aria-hidden="true">event</mat-icon>{{ p.expectedEndDate }}</span> }
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            @if (auth.can('projects.update', p.id) && !p.archived) {
+              <button mat-stroked-button type="button" (click)="edit(p)"><mat-icon>edit</mat-icon>{{ 'common.edit' | translate }}</button>
+            }
+            @if (auth.can('projects.delete', p.id)) {
+              <button mat-stroked-button type="button" (click)="archive(p)"><mat-icon>{{ p.archived ? 'unarchive' : 'archive' }}</mat-icon>{{ (p.archived ? 'projects.restore' : 'projects.archive') | translate }}</button>
+            }
+          </div>
+        </div>
+      </header>
       <nav mat-tab-nav-bar [tabPanel]="panel" class="mb-5">
         @for (t of tabs(p.id); track t) {
           <a mat-tab-link [routerLink]="['/projects', p.id, t]" routerLinkActive #rla="routerLinkActive" [active]="rla.isActive">{{ 'projects.' + t | translate }}</a>

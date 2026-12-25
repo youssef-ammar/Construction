@@ -1,6 +1,7 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { Component, computed, inject, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
+import { MatDialog } from '@angular/material/dialog';
 import { MatSidenav, MatSidenavModule } from '@angular/material/sidenav';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -9,6 +10,7 @@ import { AuthService } from '../core/auth.service';
 import { LANGUAGES } from '../core/language.service';
 import { NotifyService } from '../core/notify.service';
 import { ThemeService } from '../core/theme.service';
+import { CommandPalette } from '../shared/command-palette';
 import { UI } from '../shared/material';
 
 @Component({
@@ -47,6 +49,9 @@ import { UI } from '../shared/material';
             }
           </nav>
           <span class="flex-1"></span>
+          <button type="button" class="jump" (click)="openPalette()" [attr.aria-label]="'palette.open' | translate">
+            <mat-icon aria-hidden="true">bolt</mat-icon><span>{{ 'palette.open' | translate }}</span><kbd dir="ltr">{{ shortcut }}</kbd>
+          </button>
           <button mat-icon-button type="button" (click)="theme.toggle()" [attr.aria-label]="'nav.theme' | translate">
             <mat-icon>{{ theme.dark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
           </button>
@@ -70,8 +75,34 @@ import { UI } from '../shared/material';
         <main class="mx-auto max-w-[1320px] p-4 md:p-8"><router-outlet /></main>
       </mat-sidenav-content>
     </mat-sidenav-container>`,
+  host: { '(document:keydown)': 'hotkey($event)', '(pointermove)': 'light($event)' },
 })
 export class Shell {
+  private readonly dialog = inject(MatDialog);
+  readonly shortcut = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘K' : 'Ctrl K';
+
+  hotkey(event: KeyboardEvent): void {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k') return;
+    event.preventDefault();
+    if (!this.dialog.openDialogs.length) this.openPalette();
+  }
+
+  openPalette(): void {
+    this.dialog.open(CommandPalette, {
+      data: [...this.items(), { path: '/profile', label: 'nav.profile', icon: 'manage_accounts' }],
+      width: '620px', maxWidth: '94vw', position: { top: '12vh' }, panelClass: 'palette',
+    });
+  }
+
+  /** Cards catch a soft light where the pointer is. */
+  light(event: PointerEvent): void {
+    const card = (event.target as Element).closest?.<HTMLElement>('.tile, mat-card');
+    if (!card) return;
+    const box = card.getBoundingClientRect();
+    card.style.setProperty('--mx', `${event.clientX - box.left}px`);
+    card.style.setProperty('--my', `${event.clientY - box.top}px`);
+  }
+
   readonly auth = inject(AuthService);
   readonly theme = inject(ThemeService);
   private readonly notify = inject(NotifyService);

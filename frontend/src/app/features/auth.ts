@@ -7,12 +7,13 @@ import { ANONYMOUS, AuthService } from '../core/auth.service';
 import { LANGUAGES, LanguageService } from '../core/language.service';
 import { NotifyService } from '../core/notify.service';
 import { UI } from '../shared/material';
+import { Skyline } from '../shared/skyline';
 
 export const PASSWORD_RULES = [Validators.required, Validators.minLength(10), Validators.maxLength(128), Validators.pattern(/^(?=.*\p{L})(?=.*\d).*$/u)];
 const anonymous = () => ({ context: new HttpContext().set(ANONYMOUS, true) });
 
 @Component({
-  imports: [...UI, RouterLink],
+  imports: [...UI, RouterLink, Skyline],
   template: `
     <div class="auth">
       <aside class="auth-brand">
@@ -21,6 +22,7 @@ const anonymous = () => ({ context: new HttpContext().set(ANONYMOUS, true) });
           <span class="brand-name">{{ 'app.name' | translate }}</span>
         </div>
         <div>
+          <app-skyline class="auth-city" [towers]="city" [captions]="false" />
           <p class="auth-headline">{{ 'hero.title' | translate }}</p>
           <p class="auth-lead">{{ 'hero.text' | translate }}</p>
           <ul>
@@ -85,6 +87,7 @@ export class AuthPage {
   private readonly notify = inject(NotifyService);
   readonly language = inject(LanguageService);
   readonly langs = LANGUAGES;
+  readonly city = [['north', 100], ['yard', 62], ['harbour', 88], ['school', 35], ['depot', 74]].map(([name, progress]) => ({ name: String(name), progress: Number(progress) }));
   readonly features = [
     { icon: 'apartment', text: 'hero.one' }, { icon: 'groups', text: 'hero.two' }, { icon: 'account_balance_wallet', text: 'hero.three' },
   ];

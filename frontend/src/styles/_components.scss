@@ -1,5 +1,5 @@
 /* Building blocks shared by every screen. */
-.section { margin: 0 0 14px; font-size: 0.9375rem; font-weight: 650; letter-spacing: -0.005em; }
+.section { margin: 0 0 14px; font-size: 1.1rem; font-weight: 650; letter-spacing: -0.005em; }
 .section.mt-4 { margin-top: 1.5rem; }
 .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .card-head .section { margin: 0; }
@@ -28,13 +28,13 @@
 [data-status='PLANNING'], [data-status='IN_PROGRESS'], [data-status='MEDIUM'] { --tone: var(--ui-info); --tone-soft: var(--ui-info-soft); }
 .badge[data-status] { background: var(--tone-soft, var(--ui-neutral-soft)); color: var(--tone, var(--ui-muted)); }
 
-.avatar { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--ui-primary-soft); color: var(--ui-primary); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; object-fit: cover; }
+.avatar { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--ui-primary-soft); color: var(--ui-link); font-size: 0.75rem; font-weight: 700; text-transform: uppercase; object-fit: cover; }
 .avatar.sm { width: 26px; height: 26px; font-size: 0.65rem; }
 .avatar.lg { width: 64px; height: 64px; font-size: 1.25rem; }
 .person { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .stack { display: inline-flex; }
 .stack .avatar + .avatar { margin-inline-start: -8px; box-shadow: 0 0 0 2px var(--ui-surface); }
-.icon-tile { display: inline-grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 11px; background: var(--tone-soft, var(--ui-primary-soft)); color: var(--tone, var(--ui-primary)); }
+.icon-tile { display: inline-grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 11px; background: var(--tone-soft, var(--ui-primary-soft)); color: var(--tone, var(--ui-link)); }
 .icon-tile mat-icon { width: 20px; height: 20px; font-size: 20px; }
 .date-chip { flex: none; min-width: 48px; padding: 4px 6px; border-radius: 10px; border: 1px solid var(--ui-border); text-align: center; line-height: 1.2; }
 .date-chip b { display: block; font-size: 1.05rem; }
@@ -44,10 +44,11 @@
 a.tile { transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
 a.tile:hover { text-decoration: none; border-color: var(--ui-border-strong); box-shadow: var(--ui-shadow-lg); transform: translateY(-1px); }
 .tile > span.muted { display: block; font-size: 0.8125rem; font-weight: 500; }
-.tile b { display: block; margin-top: 2px; font-size: clamp(1.15rem, 2.4vw, 1.6rem); font-weight: 680; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.tile b { display: block; margin-top: 2px; font-family: var(--ui-display); font-size: clamp(1.3rem, 2.8vw, 2.1rem); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; overflow-wrap: anywhere; }
 
-.meter { height: 6px; border-radius: 99px; background: var(--ui-neutral-soft); overflow: hidden; }
-.meter > span { display: block; height: 100%; border-radius: inherit; background: var(--ui-primary); }
+.meter { height: 8px; border-radius: 99px; background: var(--ui-neutral-soft); overflow: hidden; }
+.meter > span { display: block; height: 100%; border-radius: inherit; background: var(--ui-glow); transform-origin: left; animation: grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+[dir='rtl'] .meter > span { transform-origin: right; }
 
 .table-scroll { overflow-x: auto; }
 .table-scroll table { width: 100%; }

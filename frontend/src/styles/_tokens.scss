@@ -3,24 +3,27 @@
 
 html {
   @include mat.theme((
-    color: (primary: mat.$violet-palette, theme-type: color-scheme),
+    color: (primary: mat.$orange-palette, theme-type: color-scheme),
     typography: (plain-family: ('Inter Variable', 'IBM Plex Sans Arabic', 'system-ui', sans-serif), brand-family: ('Inter Variable', 'IBM Plex Sans Arabic', 'system-ui', sans-serif)),
     density: -1,
   ));
   color-scheme: light;
 
-  --ui-canvas: light-dark(#f4f5f8, #0c0f17);
-  --ui-surface: light-dark(#ffffff, #141926);
-  --ui-surface-2: light-dark(#f8f9fb, #1a2030);
-  --ui-hover: light-dark(#f1f3f9, #1e2536);
-  --ui-border: light-dark(#e4e7ee, #262e42);
-  --ui-border-strong: light-dark(#cdd2de, #38425c);
-  --ui-text: light-dark(#141b2d, #e8ebf4);
-  --ui-muted: light-dark(#5b6478, #98a2b8);
-  --ui-primary: light-dark(#3b4cca, #98a6ff);
-  --ui-primary-soft: light-dark(#eceefc, #232b52);
-  --ui-on-primary: light-dark(#ffffff, #0f1538);
-  --ui-accent: #f2a324;
+  --ui-canvas: light-dark(#f3f1ec, #0a0b0e);
+  --ui-surface: light-dark(#ffffff, #131419);
+  --ui-surface-2: light-dark(#faf9f6, #181a20);
+  --ui-hover: light-dark(#f7f4ee, #1d1f27);
+  --ui-border: light-dark(#e7e3da, #24262f);
+  --ui-border-strong: light-dark(#d3cec2, #383b47);
+  --ui-text: light-dark(#16171c, #f1efea);
+  --ui-muted: light-dark(#66646d, #9b9aa6);
+  --ui-primary: light-dark(#16171c, #ffab3d);
+  --ui-primary-soft: light-dark(#fdefdc, #33240f);
+  --ui-on-primary: light-dark(#ffffff, #1b1003);
+  --ui-accent: #ff9d2e;
+  --ui-link: light-dark(#9c4f08, #ffbe66);
+  --ui-glow: linear-gradient(120deg, #ffc861, #ff7a3d);
+  --ui-display: 'Bricolage Grotesque Variable', 'IBM Plex Sans Arabic', 'Inter Variable', sans-serif;
 
   --ui-ok: light-dark(#0f7a4d, #5fd6a2);
   --ui-ok-soft: light-dark(#e4f5ec, #10342a);
@@ -33,22 +36,22 @@ html {
   --ui-neutral-soft: light-dark(#eef0f4, #232a3b);
 
   /* The navigation rail stays deep navy in both themes: it is the brand. */
-  --ui-rail: light-dark(#111a33, #080b13);
-  --ui-rail-text: #b6bfd8;
-  --ui-rail-muted: #7e89a8;
+  --ui-rail: light-dark(#0e0f14, #060709);
+  --ui-rail-text: #c2c0ca;
+  --ui-rail-muted: #84828f;
 
-  --ui-radius: 14px;
-  --ui-radius-sm: 10px;
-  --ui-shadow: light-dark(0 1px 2px rgb(16 24 48 / 0.05), 0 1px 2px rgb(0 0 0 / 0.3));
-  --ui-shadow-lg: light-dark(0 12px 32px -12px rgb(16 24 48 / 0.18), 0 16px 40px -12px rgb(0 0 0 / 0.6));
+  --ui-radius: 20px;
+  --ui-radius-sm: 12px;
+  --ui-shadow: 0 1px 2px light-dark(rgb(40 30 10 / 0.05), rgb(0 0 0 / 0.4)), 0 12px 30px -18px light-dark(rgb(40 30 10 / 0.18), rgb(0 0 0 / 0.8));
+  --ui-shadow-lg: 0 22px 44px -18px light-dark(rgb(40 30 10 / 0.26), rgb(0 0 0 / 0.75));
 
   /* Material's system tokens, mapped onto ours. */
   --mat-sys-primary: var(--ui-primary);
   --mat-sys-on-primary: var(--ui-on-primary);
   --mat-sys-primary-container: var(--ui-primary-soft);
-  --mat-sys-on-primary-container: var(--ui-primary);
+  --mat-sys-on-primary-container: var(--ui-link);
   --mat-sys-secondary-container: var(--ui-primary-soft);
-  --mat-sys-on-secondary-container: var(--ui-primary);
+  --mat-sys-on-secondary-container: var(--ui-link);
   --mat-sys-background: var(--ui-canvas);
   --mat-sys-on-background: var(--ui-text);
   --mat-sys-surface: var(--ui-surface);

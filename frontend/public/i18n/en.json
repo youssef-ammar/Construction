@@ -1,5 +1,6 @@
 {
-  "hero": { "title": "Every site, every dinar, in one place.", "text": "Plan the work, follow progress on site and see where the money goes.", "one": "Projects, phases and daily site reports", "two": "Teams, attendance and timesheets", "three": "Budgets, expenses and client payments" },
+  "palette": { "open": "Quick jump", "placeholder": "Jump to a screen or project…", "page": "Screen" },
+  "hero": { "morning": "Good morning", "afternoon": "Good afternoon", "evening": "Good evening", "skyline": "Your sites, rising", "skylineHint": "Solid floors are built. Dashed floors are still to do.", "noSkyline": "Add phases to a project to watch it rise here.", "activeSites": "active sites", "waiting": "waiting for approval", "late": "overdue tasks", "title": "Every site, every dinar, in one place.", "text": "Plan the work, follow progress on site and see where the money goes.", "one": "Projects, phases and daily site reports", "two": "Teams, attendance and timesheets", "three": "Budgets, expenses and client payments" },
   "app": {
     "name": "Construction ERP"
   },

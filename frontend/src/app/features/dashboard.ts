@@ -4,26 +4,53 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../core/auth.service';
+import { LanguageService } from '../core/language.service';
 import { PendingItem, Summary } from '../core/operations';
 import { BarChart } from '../shared/bar-chart';
+import { CountUp } from '../shared/count-up';
+import { Ring } from '../shared/ring';
+import { Skyline } from '../shared/skyline';
 import { DataTable, Column, Fetched } from '../shared/data';
 import { UI } from '../shared/material';
 import { MoneyPipe } from '../shared/money.pipe';
 
 @Component({
-  imports: [...UI, RouterLink, DatePipe, DecimalPipe, BarChart, MoneyPipe],
+  imports: [...UI, RouterLink, DatePipe, DecimalPipe, BarChart, MoneyPipe, Skyline, Ring, CountUp],
   template: `
-    <app-page-header [heading]="'nav.dashboard' | translate" [subtitle]="'dashboard.subtitle' | translate" />
+    <section class="hero">
+      <div class="hero-top">
+        <div class="min-w-0">
+          <h1>{{ 'nav.dashboard' | translate }}</h1>
+          <p class="greeting">{{ greeting | translate }}, <em>{{ auth.me()?.firstName }}</em></p>
+          <p class="hero-date">{{ todayLabel() }}</p>
+          @if (summary.data(); as s) {
+            <div class="pulse">
+              <a routerLink="/projects"><b [appCountUp]="s.projects.active"></b><span>{{ 'hero.activeSites' | translate }}</span></a>
+              <a routerLink="/approvals"><b [appCountUp]="s.pending"></b><span>{{ 'hero.waiting' | translate }}</span></a>
+              <div [class.alarm]="s.overdueTasks"><b [appCountUp]="s.overdueTasks"></b><span>{{ 'hero.late' | translate }}</span></div>
+            </div>
+          }
+        </div>
+        @if (burn() !== null) { <app-ring [value]="burn()!" [label]="'money.used' | translate" /> }
+      </div>
+      @if (summary.data(); as s) {
+        <div class="hero-city">
+          <div class="city-title"><h2>{{ 'hero.skyline' | translate }}</h2><span>{{ (s.projects.progress.length ? 'hero.skylineHint' : 'hero.noSkyline') | translate }}</span></div>
+          <app-skyline [towers]="s.projects.progress.length ? s.projects.progress : placeholder" [captions]="!!s.projects.progress.length" [class.faded]="!s.projects.progress.length" />
+        </div>
+      }
+    </section>
+
     <app-state [loading]="summary.loading()" [error]="summary.error()" (retry)="summary.load()" />
     @if (summary.data(); as s) {
       <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <a class="tile" routerLink="/projects"><span class="icon-tile"><mat-icon>apartment</mat-icon></span><span class="muted">{{ 'dashboard.total' | translate }}</span><b>{{ s.projects.total }}</b></a>
-        <div class="tile" data-status="ACTIVE"><span class="icon-tile"><mat-icon>play_circle</mat-icon></span><span class="muted">{{ 'dashboard.active' | translate }}</span><b>{{ s.projects.active }}</b></div>
-        <div class="tile" data-status="COMPLETED"><span class="icon-tile"><mat-icon>task_alt</mat-icon></span><span class="muted">{{ 'dashboard.completed' | translate }}</span><b>{{ s.projects.completed }}</b></div>
-        <div class="tile" [attr.data-status]="s.projects.delayed ? 'DELAYED' : null"><span class="icon-tile"><mat-icon>running_with_errors</mat-icon></span><span class="muted">{{ 'dashboard.delayed' | translate }}</span><b>{{ s.projects.delayed }}</b></div>
-        <a class="tile" routerLink="/approvals" [attr.data-status]="s.pending ? 'PENDING' : null"><span class="icon-tile"><mat-icon>fact_check</mat-icon></span><span class="muted">{{ 'dashboard.pending' | translate }}</span><b>{{ s.pending }}</b></a>
-        <div class="tile" [attr.data-status]="s.overdueTasks ? 'DELAYED' : null"><span class="icon-tile"><mat-icon>alarm</mat-icon></span><span class="muted">{{ 'dashboard.overdue' | translate }}</span><b>{{ s.overdueTasks }}</b></div>
-        @if (s.activeEmployees !== undefined) { <div class="tile"><span class="icon-tile"><mat-icon>engineering</mat-icon></span><span class="muted">{{ 'dashboard.employees' | translate }}</span><b>{{ s.activeEmployees }}</b></div> }
+        <a class="tile" routerLink="/projects"><span class="icon-tile"><mat-icon>apartment</mat-icon></span><span class="muted">{{ 'dashboard.total' | translate }}</span><b [appCountUp]="s.projects.total"></b></a>
+        <div class="tile" data-status="ACTIVE"><span class="icon-tile"><mat-icon>play_circle</mat-icon></span><span class="muted">{{ 'dashboard.active' | translate }}</span><b [appCountUp]="s.projects.active"></b></div>
+        <div class="tile" data-status="COMPLETED"><span class="icon-tile"><mat-icon>task_alt</mat-icon></span><span class="muted">{{ 'dashboard.completed' | translate }}</span><b [appCountUp]="s.projects.completed"></b></div>
+        <div class="tile" [attr.data-status]="s.projects.delayed ? 'DELAYED' : null"><span class="icon-tile"><mat-icon>running_with_errors</mat-icon></span><span class="muted">{{ 'dashboard.delayed' | translate }}</span><b [appCountUp]="s.projects.delayed"></b></div>
+        <a class="tile" routerLink="/approvals" [attr.data-status]="s.pending ? 'PENDING' : null"><span class="icon-tile"><mat-icon>fact_check</mat-icon></span><span class="muted">{{ 'dashboard.pending' | translate }}</span><b [appCountUp]="s.pending"></b></a>
+        <div class="tile" [attr.data-status]="s.overdueTasks ? 'DELAYED' : null"><span class="icon-tile"><mat-icon>alarm</mat-icon></span><span class="muted">{{ 'dashboard.overdue' | translate }}</span><b [appCountUp]="s.overdueTasks"></b></div>
+        @if (s.activeEmployees !== undefined) { <div class="tile"><span class="icon-tile"><mat-icon>engineering</mat-icon></span><span class="muted">{{ 'dashboard.employees' | translate }}</span><b [appCountUp]="s.activeEmployees"></b></div> }
         @for (b of s.approvedBudgets; track b.currency) { <div class="tile"><span class="icon-tile"><mat-icon>account_balance_wallet</mat-icon></span><span class="muted">{{ 'dashboard.budgets' | translate }}</span><b>{{ b.total | money: b.currency }}</b></div> }
       </div>
 
@@ -101,6 +128,20 @@ export class DashboardPage {
   private readonly translate = inject(TranslateService);
   private readonly lang = toSignal(this.translate.onLangChange);
   readonly summary = new Fetched<Summary>(() => '/api/v1/dashboard');
+  readonly auth = inject(AuthService);
+  readonly today = new Date();
+  private readonly language = inject(LanguageService);
+  readonly todayLabel = computed(() => new Intl.DateTimeFormat(this.language.current(), { dateStyle: 'full' }).format(this.today));
+  readonly greeting = this.today.getHours() < 12 ? 'hero.morning' : this.today.getHours() < 18 ? 'hero.afternoon' : 'hero.evening';
+  /** Drawn, greyed and unlabelled, while no project has phases yet. */
+  readonly placeholder = [0, 0, 0, 0, 0].map((progress, i) => ({ name: `plot ${i}`, progress }));
+  /** Share of all budgets spent. Currencies are never added together. */
+  readonly burn = computed(() => {
+    const money = this.summary.data()?.money;
+    if (!money || new Set(money.map((p) => p.currency)).size !== 1) return null;
+    const budget = money.reduce((total, p) => total + Number(p.budget), 0);
+    return budget ? (money.reduce((total, p) => total + Number(p.spent), 0) / budget) * 100 : null;
+  });
   readonly statusLabels = computed(() => {
     this.lang();
     return this.summary.data()?.projects.byStatus.map((s) => this.translate.instant(`projectStatus.${s.status}`) as string) ?? [];
