@@ -18,13 +18,13 @@ const req = [Validators.required];
     <app-state [loading]="plan.loading()" [error]="plan.error()" (retry)="plan.load()" />
     @if (plan.data(); as p) {
       @if (p.progress !== null) {
-        <div class="mb-3">
-          <div class="mb-1 flex justify-between"><span>{{ 'plan.progress' | translate }}</span><b>{{ p.progress }}%</b></div>
+        <mat-card appearance="outlined" class="mb-4 p-5">
+          <div class="mb-2 flex items-baseline justify-between"><span class="font-semibold">{{ 'plan.progress' | translate }}</span><b class="text-2xl">{{ p.progress }}%</b></div>
           <div class="meter"><span [style.width.%]="p.progress"></span></div>
-        </div>
+        </mat-card>
       }
-      <mat-card appearance="outlined" class="mb-4 p-4">
-        <div class="flex items-center justify-between"><h2 class="section">{{ 'plan.phases' | translate }}</h2>
+      <mat-card appearance="outlined" class="mb-4 p-5">
+        <div class="card-head"><h2 class="section">{{ 'plan.phases' | translate }}</h2>
           @if (can('projects.update')) { <button mat-stroked-button type="button" (click)="phase(null)">{{ 'plan.addPhase' | translate }}</button> }</div>
         @for (ph of p.phases; track ph.id) {
           <div class="row flex-wrap">
@@ -48,31 +48,31 @@ const req = [Validators.required];
               <button mat-icon-button type="button" (click)="removePhase(ph)" [attr.aria-label]="'common.delete' | translate"><mat-icon>delete</mat-icon></button>
             }
           </div>
-        } @empty { <p class="muted">{{ 'common.empty' | translate }}</p> }
+        } @empty { <app-empty icon="flag" /> }
       </mat-card>
 
       <div class="grid gap-4 lg:grid-cols-2">
-        <mat-card appearance="outlined" class="p-4">
-          <div class="flex items-center justify-between"><h2 class="section">{{ 'plan.milestones' | translate }}</h2>
+        <mat-card appearance="outlined" class="p-5">
+          <div class="card-head"><h2 class="section">{{ 'plan.milestones' | translate }}</h2>
             @if (can('projects.update')) { <button mat-stroked-button type="button" (click)="milestone(null, p)">{{ 'plan.addMilestone' | translate }}</button> }</div>
           @for (m of p.milestones; track m.id) {
             <div class="row">
-              <mat-icon aria-hidden="true">{{ m.completed ? 'check_circle' : 'flag' }}</mat-icon>
+              <span class="icon-tile" [attr.data-status]="m.completed ? 'COMPLETED' : null"><mat-icon aria-hidden="true">{{ m.completed ? 'check_circle' : 'flag' }}</mat-icon></span>
               <span class="flex-1">{{ m.name }}</span><span class="muted text-sm">{{ m.dueDate }}</span>
               @if (can('projects.update')) {
                 <button mat-button type="button" (click)="toggle(m)">{{ (m.completed ? 'plan.reopen' : 'plan.reached') | translate }}</button>
                 <button mat-icon-button type="button" (click)="milestone(m, p)" [attr.aria-label]="'common.edit' | translate"><mat-icon>edit</mat-icon></button>
               }
             </div>
-          } @empty { <p class="muted">{{ 'common.empty' | translate }}</p> }
+          } @empty { <app-empty icon="flag" /> }
         </mat-card>
-        <mat-card appearance="outlined" class="p-4">
-          <div class="flex items-center justify-between"><h2 class="section">{{ 'plan.sites' | translate }}</h2>
+        <mat-card appearance="outlined" class="p-5">
+          <div class="card-head"><h2 class="section">{{ 'plan.sites' | translate }}</h2>
             @if (can('projects.update')) { <button mat-stroked-button type="button" (click)="site(null)">{{ 'plan.addSite' | translate }}</button> }</div>
           @for (s of p.sites; track s.id) {
             <div class="row"><div class="flex-1"><div>{{ s.name }}</div><div class="muted text-sm">{{ s.address }}</div></div>
               @if (can('projects.update')) { <button mat-icon-button type="button" (click)="site(s)" [attr.aria-label]="'common.edit' | translate"><mat-icon>edit</mat-icon></button> }</div>
-          } @empty { <p class="muted">{{ 'common.empty' | translate }}</p> }
+          } @empty { <app-empty icon="flag" /> }
         </mat-card>
       </div>
 

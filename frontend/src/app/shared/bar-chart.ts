@@ -30,19 +30,20 @@ export class BarChart implements OnDestroy {
     effect(() => {
       const dark = this.theme.dark();
       const rtl = this.language.current() === 'ar';
-      const [ink, grid, bar] = dark ? ['#c3c2b7', '#3a3a37', '#3987e5'] : ['#52514e', '#e6e5df', '#2a78d6'];
+      const [ink, grid, bar, tip] = dark ? ['#98a2b8', '#262e42', '#7d8cf5', '#2b3350'] : ['#5b6478', '#eceef3', '#4a5bd4', '#141b2d'];
+      const font = { family: "'Inter Variable', 'IBM Plex Sans Arabic', system-ui, sans-serif", size: 12 };
       this.chart?.destroy();
       this.chart = new Chart(this.canvas().nativeElement, {
         type: 'bar',
-        data: { labels: this.labels(), datasets: [{ label: this.title(), data: this.values(), backgroundColor: bar, borderRadius: 4, borderSkipped: 'start', maxBarThickness: 18 }] },
+        data: { labels: this.labels(), datasets: [{ label: this.title(), data: this.values(), backgroundColor: bar, hoverBackgroundColor: bar, borderRadius: 4, borderSkipped: 'start', maxBarThickness: 18 }] },
         options: {
           indexAxis: 'y',
           maintainAspectRatio: false,
           animation: false,
-          plugins: { tooltip: { rtl, callbacks: { label: (c) => `${c.parsed.x}${this.suffix()}` } } },
+          plugins: { tooltip: { rtl, backgroundColor: tip, padding: 10, cornerRadius: 8, displayColors: false, titleFont: font, bodyFont: font, callbacks: { label: (c) => `${c.parsed.x}${this.suffix()}` } } },
           scales: {
-            x: { beginAtZero: true, max: this.max(), reverse: rtl, grid: { color: grid }, border: { display: false }, ticks: { color: ink, precision: 0 } },
-            y: { position: rtl ? 'right' : 'left', grid: { display: false }, ticks: { color: ink } },
+            x: { beginAtZero: true, max: this.max(), reverse: rtl, grid: { color: grid }, border: { display: false }, ticks: { color: ink, font, precision: 0 } },
+            y: { position: rtl ? 'right' : 'left', grid: { display: false }, border: { display: false }, ticks: { color: ink, font } },
           },
         },
       });

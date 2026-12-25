@@ -1,0 +1,48 @@
+/* Angular Material, reshaped through its public override mixins. */
+@use '@angular/material' as mat;
+
+html {
+  @include mat.button-overrides((
+    filled-container-shape: 10px, outlined-container-shape: 10px, text-container-shape: 10px, tonal-container-shape: 10px,
+    outlined-outline-color: var(--ui-border-strong), outlined-label-text-color: var(--ui-text),
+    filled-label-text-weight: 600, outlined-label-text-weight: 550, text-label-text-weight: 550,
+  ));
+  @include mat.icon-button-overrides((icon-color: var(--ui-muted)));
+  @include mat.form-field-overrides((
+    container-height: 44px, container-vertical-padding: 10px, container-text-size: 0.875rem,
+    outlined-container-shape: 10px, outlined-label-text-size: 0.875rem, outlined-outline-color: var(--ui-border-strong),
+  ));
+  @include mat.card-overrides((outlined-container-shape: var(--ui-radius), outlined-outline-color: var(--ui-border), outlined-container-color: var(--ui-surface)));
+  @include mat.dialog-overrides((container-shape: 18px, subhead-size: 1.125rem, subhead-weight: 650));
+  @include mat.menu-overrides((container-shape: 12px, item-label-text-size: 0.875rem, item-icon-color: var(--ui-muted)));
+  @include mat.tabs-overrides((
+    divider-color: var(--ui-border), label-text-size: 0.875rem, label-text-weight: 550, container-height: 44px,
+    inactive-label-text-color: var(--ui-muted), active-indicator-height: 2px,
+  ));
+  @include mat.paginator-overrides((container-text-size: 0.8125rem, container-background-color: transparent, container-text-color: var(--ui-muted)));
+  @include mat.table-overrides((header-container-height: 42px, row-item-container-height: 56px, row-item-outline-color: var(--ui-border), background-color: transparent));
+  @include mat.snack-bar-overrides((container-shape: 12px, container-color: #141b2d, supporting-text-color: #fff, button-color: #aab6ff));
+  @include mat.tooltip-overrides((container-shape: 8px));
+  @include mat.progress-bar-overrides((active-indicator-height: 3px, track-height: 3px));
+}
+
+mat-card.mat-mdc-card { box-shadow: var(--ui-shadow); }
+.mdc-button, .mdc-tab { letter-spacing: 0 !important; }
+.mat-mdc-form-field { --mat-form-field-outlined-label-text-tracking: 0; }
+.mat-mdc-text-field-wrapper:not(.mdc-text-field--disabled) { background: var(--ui-surface); border-radius: 10px; }
+.mat-mdc-dialog-container .mat-mdc-dialog-surface { border: 1px solid var(--ui-border); box-shadow: var(--ui-shadow-lg); }
+.mat-mdc-menu-panel.mat-mdc-menu-panel { border: 1px solid var(--ui-border); box-shadow: var(--ui-shadow-lg); }
+.mat-mdc-dialog-actions { padding: 14px 24px !important; border-top: 1px solid var(--ui-border); gap: 4px; }
+.mat-mdc-header-cell { background: var(--ui-surface-2); }
+.mat-mdc-row:hover { background: var(--ui-hover); }
+.mat-mdc-paginator { border-top: 1px solid var(--ui-border); }
+mat-card mat-paginator.mat-mdc-paginator { border-radius: 0 0 var(--ui-radius) var(--ui-radius); }
+.mat-mdc-tab-group .mat-mdc-tab-header, .mat-mdc-tab-nav-bar { border-bottom: 1px solid var(--ui-border); }
+.mat-mdc-tab-group { --mat-tab-divider-height: 0; }
+.mat-button-toggle-group.mat-button-toggle-group {
+  --mat-button-toggle-shape: 10px; --mat-button-toggle-height: 40px;
+  --mat-button-toggle-selected-state-background-color: var(--ui-primary-soft);
+  --mat-button-toggle-selected-state-text-color: var(--ui-primary);
+  --mat-button-toggle-background-color: var(--ui-surface);
+}
+a.mdc-button:hover, a.mat-mdc-menu-item:hover, a.mdc-tab:hover { text-decoration: none; }

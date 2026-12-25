@@ -1,0 +1,35 @@
+/* Screens with their own geometry: board, calendar, gantt, permission matrix, attendance, chips. */
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(240px, 1fr); gap: 14px; overflow-x: auto; padding-bottom: 8px; }
+.lane { background: var(--ui-neutral-soft); border-radius: var(--ui-radius); padding: 10px; min-height: 240px; }
+.lane-head { display: flex; align-items: center; justify-content: space-between; margin: 2px 4px 10px; font-size: 0.8125rem; }
+.lane-head h3 { margin: 0; font-size: inherit; }
+.card { background: var(--ui-surface); border: 1px solid var(--ui-border); border-radius: var(--ui-radius-sm); padding: 12px; margin-bottom: 8px; box-shadow: var(--ui-shadow); }
+.card:not(.cdk-drag-disabled) { cursor: grab; }
+.cdk-drag-preview { box-shadow: var(--ui-shadow-lg); background: var(--ui-surface); border-radius: var(--ui-radius-sm); padding: 12px; }
+.cdk-drag-placeholder { opacity: 0.35; }
+
+.calendar { display: grid; grid-template-columns: repeat(7, minmax(90px, 1fr)); gap: 1px; overflow-x: auto; background: var(--ui-border); border: 1px solid var(--ui-border); border-radius: var(--ui-radius); }
+.calendar > div { background: var(--ui-surface); min-height: 100px; padding: 6px; font-size: 0.75rem; }
+.calendar > .weekday { min-height: 0; background: var(--ui-surface-2); font-weight: 600; color: var(--ui-muted); text-align: center; }
+.calendar > .out { background: var(--ui-surface-2); color: var(--ui-muted); }
+.calendar .daynum { display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 99px; font-weight: 600; }
+.calendar .today .daynum { background: var(--ui-primary); color: var(--ui-on-primary); }
+.calendar .event { display: block; width: 100%; margin-top: 3px; padding: 2px 6px; border-radius: 6px; background: var(--ui-primary-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.gantt-row { display: grid; grid-template-columns: minmax(120px, 220px) 1fr; gap: 12px; align-items: center; min-height: 40px; border-bottom: 1px solid var(--ui-border); }
+.gantt-track { position: relative; height: 18px; }
+.gantt-bar { position: absolute; top: 0; height: 100%; border-radius: 6px; background: var(--ui-primary-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-primary) 35%, transparent); overflow: hidden; }
+.gantt-bar > span { display: block; height: 100%; background: var(--ui-primary); }
+
+.matrix { border-collapse: collapse; width: 100%; font-size: 0.8125rem; }
+.matrix th, .matrix td { border-bottom: 1px solid var(--ui-border); padding: 0 4px; text-align: center; }
+.matrix thead th { padding-block: 10px; background: var(--ui-surface-2); font-size: 0.72rem; color: var(--ui-muted); }
+.matrix tbody tr:hover { background: var(--ui-hover); }
+.matrix th[scope='row'] { text-align: start; white-space: nowrap; padding-inline: 10px; font-weight: 550; }
+
+.control, select.control { font: inherit; color: inherit; background: var(--ui-surface); border: 1px solid var(--ui-border-strong); border-radius: 8px; height: 36px; box-sizing: border-box; padding: 0 10px; }
+.control:disabled { opacity: 0.55; }
+
+details.entry > summary { cursor: pointer; }
+details.entry[open] { background: var(--ui-surface-2); }
+details.entry pre { margin: 10px 0 4px; padding: 12px; border-radius: var(--ui-radius-sm); background: var(--ui-neutral-soft); }

@@ -118,10 +118,11 @@ export class RoleDialog {
     <mat-card appearance="outlined">
       @for (r of roles(); track r.id) {
         <div class="row px-4">
-          <div class="min-w-0 flex-1"><div>{{ r.name }}</div><div class="muted text-sm">{{ r.description }}</div></div>
+          <span class="icon-tile"><mat-icon aria-hidden="true">{{ r.isSystem ? 'verified_user' : 'tune' }}</mat-icon></span>
+          <div class="min-w-0 flex-1"><div class="row-title">{{ r.name }}</div><div class="muted text-sm">{{ r.description }}</div></div>
           <span class="badge">{{ 'roles.scope_' + r.scope | translate }}</span>
           <span class="badge">{{ (r.isSystem ? 'roles.system' : 'roles.custom') | translate }}</span>
-          <span class="muted text-sm" [matTooltip]="'roles.assignments' | translate">{{ r.assignments }}</span>
+          <span class="muted flex w-12 items-center gap-1 text-sm" [matTooltip]="'roles.assignments' | translate"><mat-icon class="scale-75" aria-hidden="true">group</mat-icon>{{ r.assignments }}</span>
           <button mat-icon-button type="button" (click)="open(r)" [attr.aria-label]="'roles.view' | translate"><mat-icon>{{ r.isSystem ? 'visibility' : 'edit' }}</mat-icon></button>
           @if (auth.can('roles.manage')) {
             <button mat-icon-button type="button" (click)="open(r, true)" [attr.aria-label]="'roles.copy' | translate"><mat-icon>content_copy</mat-icon></button>

@@ -14,11 +14,11 @@ import { PASSWORD_RULES } from './auth';
   template: `
     <app-page-header [heading]="'nav.profile' | translate" />
     <div class="grid gap-4 lg:grid-cols-2">
-      <mat-card appearance="outlined" class="p-4">
+      <mat-card appearance="outlined" class="p-5">
         <h2 class="section">{{ 'profile.details' | translate }}</h2>
-        <div class="mb-3 flex items-center gap-3">
-          @if (avatar()) { <img [src]="avatar()" alt="" class="h-16 w-16 rounded-full object-cover" /> }
-          @else { <mat-icon class="scale-200 mx-4">account_circle</mat-icon> }
+        <div class="mb-5 flex items-center gap-4">
+          @if (avatar()) { <img [src]="avatar()" alt="" class="avatar lg" /> }
+          @else { <app-avatar size="lg" [name]="profile.controls.firstName.value + ' ' + profile.controls.lastName.value" /> }
           <button mat-stroked-button type="button" (click)="file.click()">{{ 'profile.photo' | translate }}</button>
           <input #file type="file" accept="image/png,image/jpeg,image/webp" hidden (change)="upload(file)" />
         </div>
@@ -30,7 +30,7 @@ import { PASSWORD_RULES } from './auth';
         </form>
       </mat-card>
 
-      <mat-card appearance="outlined" class="p-4">
+      <mat-card appearance="outlined" class="p-5">
         <h2 class="section">{{ 'profile.security' | translate }}</h2>
         <form [formGroup]="password" (ngSubmit)="changePassword()" class="flex flex-col gap-1">
           <mat-form-field><mat-label>{{ 'auth.currentPassword' | translate }}</mat-label>
@@ -42,7 +42,7 @@ import { PASSWORD_RULES } from './auth';
         </form>
       </mat-card>
 
-      <mat-card appearance="outlined" class="p-4">
+      <mat-card appearance="outlined" class="p-5">
         <h2 class="section">{{ 'profile.sessions' | translate }}</h2>
         @for (s of sessions(); track s.id) {
           <div class="row">
@@ -56,11 +56,11 @@ import { PASSWORD_RULES } from './auth';
         }
       </mat-card>
 
-      <mat-card appearance="outlined" class="p-4">
+      <mat-card appearance="outlined" class="p-5">
         <h2 class="section">{{ 'profile.history' | translate }}</h2>
         <div class="max-h-80 overflow-auto">
           @for (e of history(); track e.id) {
-            <div class="row"><span dir="ltr">{{ e.type }}</span><span class="muted text-sm">{{ e.ip }} · {{ e.createdAt | date: 'short' }}</span></div>
+            <div class="row"><span class="mono" dir="ltr">{{ e.type }}</span><span class="muted text-sm">{{ e.ip }} · {{ e.createdAt | date: 'short' }}</span></div>
           }
         </div>
       </mat-card>

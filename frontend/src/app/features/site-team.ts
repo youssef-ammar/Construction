@@ -15,8 +15,8 @@ import { UI } from '../shared/material';
   selector: 'app-assigned',
   imports: [...UI, DataTable],
   template: `
-    <mat-card appearance="outlined" class="mt-4 p-4">
-      <div class="flex items-center justify-between"><h2 class="section">{{ 'employees.assigned' | translate }}</h2>
+    <mat-card appearance="outlined" class="mt-4 p-5">
+      <div class="card-head"><h2 class="section">{{ 'employees.assigned' | translate }}</h2>
         @if (auth.can('projects.assign', projectId())) { <button mat-stroked-button type="button" (click)="assign()">{{ 'employees.assign' | translate }}</button> }</div>
       <app-table [rows]="employees.data() ?? []" [columns]="columns" [actions]="actions" />
     </mat-card>`,
@@ -31,7 +31,7 @@ export class AssignedView implements OnInit {
   readonly employees = new Fetched<Employee[]>(() => `/api/v1/projects/${this.projectId()}/employees`);
   readonly columns: Column<Employee>[] = [
     { label: 'employees.reference', value: (e) => e.reference },
-    { label: 'common.name', value: (e) => e.name },
+    { label: 'common.name', value: (e) => e.name, avatar: true },
     { label: 'employees.position', value: (e) => e.position },
     { label: 'profile.phone', value: (e) => e.phone },
   ];
@@ -84,19 +84,19 @@ interface Draft { employeeId: string; name: string; self: boolean; status: strin
     <mat-card appearance="outlined">
       @for (r of rows(); track r.employeeId) {
         <div class="row flex-wrap px-4">
-          <span class="min-w-40 flex-1">{{ r.name }}</span>
-          <select [value]="r.status" (change)="set(r, 'status', $any($event.target).value)" [disabled]="!canRecord() || r.self" [attr.aria-label]="'common.status' | translate">
+          <span class="person min-w-48 flex-1"><app-avatar size="sm" [name]="r.name" /><span class="row-title">{{ r.name }}</span></span>
+          <select class="control" [value]="r.status" (change)="set(r, 'status', $any($event.target).value)" [disabled]="!canRecord() || r.self" [attr.aria-label]="'common.status' | translate">
             <option value="">—</option>
             @for (s of statuses; track s) { <option [value]="s" [selected]="s === r.status">{{ 'attendanceStatus.' + s | translate }}</option> }
           </select>
-          <label class="text-sm">{{ 'attendance.hours' | translate }}
-            <input class="num" type="number" min="0" max="24" step="0.5" [value]="r.hours" (change)="set(r, 'hours', +$any($event.target).value)" [disabled]="!canRecord() || r.self" /></label>
-          <label class="text-sm">{{ 'attendance.overtime' | translate }}
-            <input class="num" type="number" min="0" max="24" step="0.5" [value]="r.overtimeHours" (change)="set(r, 'overtimeHours', +$any($event.target).value)" [disabled]="!canRecord() || r.self" /></label>
+          <label class="muted text-xs font-medium">{{ 'attendance.hours' | translate }}
+            <input class="control num" type="number" min="0" max="24" step="0.5" [value]="r.hours" (change)="set(r, 'hours', +$any($event.target).value)" [disabled]="!canRecord() || r.self" /></label>
+          <label class="muted text-xs font-medium">{{ 'attendance.overtime' | translate }}
+            <input class="control num" type="number" min="0" max="24" step="0.5" [value]="r.overtimeHours" (change)="set(r, 'overtimeHours', +$any($event.target).value)" [disabled]="!canRecord() || r.self" /></label>
         </div>
       }
     </mat-card>`,
-  styles: `select, .num { font: inherit; color: inherit; background: var(--mat-sys-surface); border: 1px solid var(--mat-sys-outline); border-radius: 4px; padding: 4px 6px; } .num { width: 5rem; margin-inline-start: 4px; }`,
+  styles: `.num { width: 5rem; margin-inline-start: 6px; }`,
 })
 export class AttendanceView implements OnInit {
   readonly projectId = input.required<string>();

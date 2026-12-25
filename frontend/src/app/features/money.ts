@@ -26,30 +26,31 @@ const normalised = (v: Record<string, unknown>) => ({ ...v, amount: String(v['am
   template: `
     <app-state [loading]="summary.loading() && !summary.data()" [error]="summary.error()" (retry)="summary.load()" />
     @if (summary.data(); as m) {
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-3">
-        <div class="tile"><span class="muted">{{ 'money.budget' | translate }}</span><b>{{ m.budget | money: m.currency }}</b></div>
-        <div class="tile"><span class="muted">{{ 'money.spent' | translate }}</span><b>{{ m.spent | money: m.currency }}</b></div>
-        <div class="tile"><span class="muted">{{ 'money.remaining' | translate }}</span>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+        <div class="tile"><span class="icon-tile"><mat-icon>account_balance_wallet</mat-icon></span><span class="muted">{{ 'money.budget' | translate }}</span><b>{{ m.budget | money: m.currency }}</b></div>
+        <div class="tile" data-status="PENDING"><span class="icon-tile"><mat-icon>shopping_cart</mat-icon></span><span class="muted">{{ 'money.spent' | translate }}</span><b>{{ m.spent | money: m.currency }}</b></div>
+        <div class="tile" [attr.data-status]="m.remaining.startsWith('-') ? 'DELAYED' : 'ACTIVE'"><span class="icon-tile"><mat-icon>savings</mat-icon></span><span class="muted">{{ 'money.remaining' | translate }}</span>
           <b [class.error-text]="m.remaining.startsWith('-')">{{ m.remaining | money: m.currency }}</b></div>
-        <div class="tile"><span class="muted">{{ 'money.received' | translate }}</span><b>{{ m.received | money: m.currency }}</b></div>
+        <div class="tile" data-status="ACTIVE"><span class="icon-tile"><mat-icon>south_west</mat-icon></span><span class="muted">{{ 'money.received' | translate }}</span><b>{{ m.received | money: m.currency }}</b></div>
         @if (m.contractValue !== '0.000') {
-          <div class="tile"><span class="muted">{{ 'money.clientOwes' | translate }}</span><b>{{ m.clientOwes | money: m.currency }}</b></div>
+          <div class="tile"><span class="icon-tile"><mat-icon>request_quote</mat-icon></span><span class="muted">{{ 'money.clientOwes' | translate }}</span><b>{{ m.clientOwes | money: m.currency }}</b></div>
         }
-        <div class="tile"><span class="muted">{{ 'money.cash' | translate }}</span>
+        <div class="tile" [attr.data-status]="m.cashBalance.startsWith('-') ? 'DELAYED' : null"><span class="icon-tile"><mat-icon>payments</mat-icon></span><span class="muted">{{ 'money.cash' | translate }}</span>
           <b [class.error-text]="m.cashBalance.startsWith('-')">{{ m.cashBalance | money: m.currency }}</b></div>
       </div>
 
       @if (m.unpriced.days) {
-        <p class="error-text mt-3" role="alert">
-          {{ 'money.unpriced' | translate: { days: m.unpriced.days, names: m.unpriced.employees.join(', ') } }}
-          <a routerLink="/workforce">{{ 'nav.workforce' | translate }}</a>
+        <p class="notice mt-4" role="alert">
+          <mat-icon aria-hidden="true">warning</mat-icon>
+          <span>{{ 'money.unpriced' | translate: { days: m.unpriced.days, names: m.unpriced.employees.join(', ') } }}</span>
+          <a class="font-semibold underline" routerLink="/workforce">{{ 'nav.workforce' | translate }}</a>
         </p>
       }
 
       @if (m.byCategory.length) {
         <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           @for (chart of charts(); track chart.title) {
-            <mat-card appearance="outlined" class="p-4">
+            <mat-card appearance="outlined" class="p-5">
               <h2 class="section">{{ chart.title | translate }}</h2>
               <app-bar-chart [title]="chart.title | translate" [labels]="chart.labels" [values]="chart.values" [suffix]="' ' + m.currency" />
             </mat-card>
@@ -58,7 +59,7 @@ const normalised = (v: Record<string, unknown>) => ({ ...v, amount: String(v['am
       }
     }
 
-    <div class="mb-2 mt-6 flex items-center justify-between gap-2">
+    <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
       <h2 class="section m-0">{{ 'money.expenses' | translate }}</h2>
       @if (can('expenses.create')) { <button mat-flat-button type="button" (click)="expense(null)"><mat-icon>add</mat-icon>{{ 'money.addExpense' | translate }}</button> }
     </div>
@@ -66,7 +67,7 @@ const normalised = (v: Record<string, unknown>) => ({ ...v, amount: String(v['am
     <input #file type="file" accept="image/*,.pdf" hidden (change)="upload(file)" />
 
     @if (can('payments.view')) {
-      <div class="mb-2 mt-6 flex items-center justify-between gap-2">
+      <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
         <h2 class="section m-0">{{ 'money.payments' | translate }}</h2>
         @if (can('payments.create')) { <button mat-stroked-button type="button" (click)="payment()"><mat-icon>add</mat-icon>{{ 'money.addPayment' | translate }}</button> }
       </div>

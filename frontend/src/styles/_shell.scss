@@ -1,0 +1,21 @@
+/* Application frame: navy navigation rail and a quiet, translucent top bar. */
+.rail.mat-drawer { width: 256px; background: var(--ui-rail); color: var(--ui-rail-text); border: 0; border-radius: 0; }
+.brand { display: flex; align-items: center; gap: 12px; padding: 18px 20px 14px; }
+.brand-mark { position: relative; display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--ui-accent); color: #111a33; }
+.brand-name { color: #fff; font-weight: 700; letter-spacing: -0.01em; }
+.brand-company { color: var(--ui-rail-muted); font-size: 0.75rem; }
+.nav-group { padding: 18px 12px 6px; font-size: 0.6875rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ui-rail-muted); }
+[dir='rtl'] .nav-group { letter-spacing: 0; font-size: 0.75rem; }
+.nav-link { position: relative; display: flex; align-items: center; gap: 12px; margin-block: 2px; padding: 8px 12px; border-radius: var(--ui-radius-sm); color: var(--ui-rail-text); font-size: 0.875rem; font-weight: 500; transition: background 0.12s, color 0.12s; }
+.nav-link mat-icon { width: 20px; height: 20px; font-size: 20px; color: var(--ui-rail-muted); }
+.nav-link:hover { background: rgb(255 255 255 / 0.06); color: #fff; text-decoration: none; }
+.nav-link:focus-visible { outline-color: var(--ui-accent); }
+.nav-active { background: rgb(255 255 255 / 0.1); color: #fff; font-weight: 600; }
+.nav-active mat-icon, .nav-active:hover mat-icon { color: var(--ui-accent); }
+.nav-active::before { content: ''; position: absolute; inset-inline-start: -12px; top: 8px; bottom: 8px; width: 3px; border-start-end-radius: 3px; border-end-end-radius: 3px; background: var(--ui-accent); }
+
+.topbar.mat-toolbar { gap: 4px; height: 60px; padding-inline: 16px 20px; background: color-mix(in srgb, var(--ui-surface) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--ui-border); color: var(--ui-text); font: var(--mat-sys-body-medium); letter-spacing: 0; }
+.crumb { color: var(--ui-text); }
+.crumb-icon { width: 18px; height: 18px; font-size: 18px; }
+.topbar .divider { width: 1px; height: 24px; margin-inline: 8px; background: var(--ui-border); }
+.topbar .account { height: 44px; color: var(--ui-text); }

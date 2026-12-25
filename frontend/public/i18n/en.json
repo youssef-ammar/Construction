@@ -1,4 +1,5 @@
 {
+  "hero": { "title": "Every site, every dinar, in one place.", "text": "Plan the work, follow progress on site and see where the money goes.", "one": "Projects, phases and daily site reports", "two": "Teams, attendance and timesheets", "three": "Budgets, expenses and client payments" },
   "app": {
     "name": "Construction ERP"
   },
@@ -40,7 +41,7 @@
     "to": "To",
     "project": "Project"
   },
-  "nav": {
+  "nav": { "groupWork": "Workspace", "groupDelivery": "Delivery", "groupPeople": "People", "groupAdmin": "Administration",
     "projects": "Projects",
     "users": "Users",
     "roles": "Roles & permissions",
@@ -61,7 +62,7 @@
     "time": "Leave & timesheets",
     "clients": "Clients"
   },
-  "auth": {
+  "auth": { "welcome": "Welcome back", "welcomeText": "Sign in to your company workspace.",
     "signIn": "Sign in",
     "email": "Email",
     "password": "Password",
@@ -480,7 +481,7 @@
     "noEmployee": "Your account is not linked to an employee record. Ask HR to link it.",
     "tasks": "My open tasks"
   },
-  "dashboard": {
+  "dashboard": { "subtitle": "How your projects and teams are doing today.",
     "total": "Projects",
     "active": "Active",
     "completed": "Completed",

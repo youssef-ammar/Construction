@@ -13,11 +13,11 @@ import { MatTableModule } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
 import { MatTooltipModule } from '@angular/material/tooltip';
 import { TranslatePipe } from '@ngx-translate/core';
-import { PageHeader, State } from './ui';
+import { Avatar, Empty, PageHeader, State } from './ui';
 
 /** What almost every screen needs. */
 export const UI = [
   ReactiveFormsModule, MatButtonModule, MatCardModule, MatCheckboxModule, MatDialogModule, MatFormFieldModule,
   MatIconModule, MatInputModule, MatMenuModule, MatPaginatorModule, MatSelectModule, MatTableModule,
-  MatTabsModule, MatTooltipModule, TranslatePipe, PageHeader, State,
+  MatTabsModule, MatTooltipModule, TranslatePipe, PageHeader, State, Avatar, Empty,
 ] as const;

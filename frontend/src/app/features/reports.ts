@@ -23,7 +23,7 @@ const TEXT_FIELDS = [
   imports: [...UI, DataTable, Paged, RouterLink],
   template: `
     @if (auth.can('daily_reports.create', projectId())) {
-      <div class="mb-3"><a mat-flat-button [routerLink]="['/projects', projectId(), 'reports', 'new']"><mat-icon>add</mat-icon>{{ 'report.new' | translate }}</a></div>
+      <div class="mb-4 flex justify-end"><a mat-flat-button [routerLink]="['/projects', projectId(), 'reports', 'new']"><mat-icon>add</mat-icon>{{ 'report.new' | translate }}</a></div>
     }
     <app-paged [list]="reports"><app-table [rows]="reports.items()" [columns]="columns" /></app-paged>`,
 })
@@ -58,8 +58,8 @@ export class ReportsView implements OnInit {
     <app-state [loading]="loading()" [error]="error()" (retry)="load()" />
 
     @if (!loading() && !error()) {
-      @if (report()?.rejectionReason; as reason) { <p class="error-text" role="alert">{{ 'report.rejected' | translate }}: {{ reason }}</p> }
-      <mat-card appearance="outlined" class="p-4">
+      @if (report()?.rejectionReason; as reason) { <p class="notice" role="alert"><mat-icon aria-hidden="true">error</mat-icon>{{ 'report.rejected' | translate }}: {{ reason }}</p> }
+      <mat-card appearance="outlined" class="p-5">
         <form [formGroup]="form" class="form-grid">
           <mat-form-field><mat-label>{{ 'report.date' | translate }}</mat-label><input matInput type="date" formControlName="reportDate" /></mat-form-field>
           <mat-form-field><mat-label>{{ 'report.site' | translate }}</mat-label>
@@ -119,7 +119,7 @@ export class ReportsView implements OnInit {
       </mat-card>
 
       @if (report()?.history; as history) {
-        <mat-card appearance="outlined" class="mt-4 p-4">
+        <mat-card appearance="outlined" class="mt-4 p-5">
           <h2 class="section">{{ 'common.history' | translate }}</h2>
           @for (h of history; track h.id) {
             <div class="row text-sm"><span dir="ltr">{{ h.action }}</span><span class="flex-1">{{ $any(h.after)?.reason }}</span><span>{{ h.by }}</span><span class="muted">{{ h.at | date: 'short' }}</span></div>
@@ -277,14 +277,15 @@ export class ReportPage implements OnChanges {
 @Component({
   imports: [...UI, RouterLink],
   template: `
-    <main class="mx-auto max-w-3xl p-6">
+    <main class="mx-auto max-w-3xl p-4 md:p-8">
       <div class="no-print mb-4 flex gap-2">
         <a mat-button [routerLink]="['/projects', id(), 'reports', reportId()]">{{ 'common.close' | translate }}</a>
         <button mat-flat-button type="button" (click)="print()" [disabled]="!data.data()">{{ 'report.print' | translate }}</button>
       </div>
       <app-state [loading]="data.loading()" [error]="data.error()" (retry)="data.load()" />
       @if (data.data(); as r) {
-        <h1 class="m-0 text-xl">{{ r.company }}</h1>
+        <mat-card appearance="outlined" class="sheet p-8">
+        <h1 class="m-0 text-2xl font-bold">{{ r.company }}</h1>
         <p class="m-0">{{ r.project }}</p>
         <p>{{ 'report.date' | translate }}: {{ r.reportDate }} @if (r.site) { · {{ r.site }} } · {{ 'sheetStatus.' + r.status | translate }}</p>
         <dl class="details">
@@ -301,6 +302,7 @@ export class ReportPage implements OnChanges {
           </tbody></table>
         }
         @if (r.attachments.length) { <p class="muted mt-4">{{ 'common.attachments' | translate }}: {{ fileNames(r) }}</p> }
+        </mat-card>
       }
     </main>`,
 })

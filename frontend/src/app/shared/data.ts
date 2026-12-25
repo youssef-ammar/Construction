@@ -13,6 +13,7 @@ import { RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { NotifyService } from '../core/notify.service';
+import { Avatar, Empty } from './ui';
 
 /** A screen's server data with its loading and failure state. Create in a field initialiser. */
 export class Fetched<T> {
@@ -74,18 +75,19 @@ export function downloader(): (url: string, name: string) => Promise<void> {
 /** Search box, table and paginator around a server-paged list. */
 @Component({
   selector: 'app-paged',
-  imports: [MatCardModule, MatFormFieldModule, MatInputModule, MatPaginatorModule, MatProgressBarModule, TranslatePipe],
+  imports: [MatCardModule, MatIconModule, MatFormFieldModule, MatInputModule, MatPaginatorModule, MatProgressBarModule, TranslatePipe],
   template: `
     @if (searchable()) {
-      <mat-form-field class="mb-2 w-full max-w-sm" subscriptSizing="dynamic">
+      <mat-form-field class="mb-3 w-full max-w-sm">
+        <mat-icon matPrefix aria-hidden="true">search</mat-icon>
         <mat-label>{{ 'common.search' | translate }}</mat-label>
         <input matInput #q (input)="search(q.value)" />
       </mat-form-field>
     }
     @if (list().loading()) { <mat-progress-bar mode="indeterminate" /> }
     @if (list().failed()) { <p class="error-text" role="alert">{{ notify.message(list().failed()) }}</p> }
-    <mat-card appearance="outlined"><ng-content /></mat-card>
-    <mat-paginator [length]="list().total()" [pageIndex]="list().page" [pageSize]="list().pageSize" [pageSizeOptions]="[10, 25, 50, 100]" (page)="list().paginate($event)" />`,
+    <mat-card appearance="outlined"><ng-content />
+    <mat-paginator [length]="list().total()" [pageIndex]="list().page" [pageSize]="list().pageSize" [pageSizeOptions]="[10, 25, 50, 100]" (page)="list().paginate($event)" /></mat-card>`,
 })
 export class Paged {
   readonly list = input.required<PagedList<unknown>>();
@@ -105,6 +107,8 @@ export interface Column<T> {
   /** Returning a status code draws the cell as a badge. */
   badge?: (row: T) => string;
   link?: (row: T) => string[];
+  /** Draws the value's initials beside it (people, companies). */
+  avatar?: boolean;
 }
 export interface RowAction<T> {
   icon: string;
@@ -115,7 +119,7 @@ export interface RowAction<T> {
 
 @Component({
   selector: 'app-table',
-  imports: [MatButtonModule, MatIconModule, MatTooltipModule, RouterLink, TranslatePipe],
+  imports: [MatButtonModule, MatIconModule, MatTooltipModule, RouterLink, TranslatePipe, Avatar, Empty],
   template: `
     <div class="table-scroll">
       <table class="data">
@@ -128,9 +132,12 @@ export interface RowAction<T> {
             <tr>
               @for (c of columns(); track c.label) {
                 <td>
-                  @if (c.link) { <a [routerLink]="c.link(row)">{{ c.value(row) }}</a> }
-                  @else if (c.badge) { <span class="badge" [attr.data-status]="c.badge(row)">{{ c.value(row) }}</span> }
-                  @else { {{ c.value(row) ?? '—' }} }
+                  <div [class.person]="c.avatar">
+                    @if (c.avatar) { <app-avatar size="sm" [name]="'' + (c.value(row) ?? '')" /> }
+                    @if (c.link) { <a [routerLink]="c.link(row)">{{ c.value(row) }}</a> }
+                    @else if (c.badge) { <span class="badge" [attr.data-status]="c.badge(row)">{{ c.value(row) }}</span> }
+                    @else { <span>{{ c.value(row) ?? '—' }}</span> }
+                  </div>
                 </td>
               }
               @if (actions().length) {
@@ -148,7 +155,7 @@ export interface RowAction<T> {
           }
         </tbody>
       </table>
-      @if (!rows().length) { <p class="muted p-4 text-center">{{ 'common.empty' | translate }}</p> }
+      @if (!rows().length) { <app-empty /> }
     </div>`,
 })
 export class DataTable<T> {

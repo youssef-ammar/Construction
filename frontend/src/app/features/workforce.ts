@@ -75,7 +75,7 @@ export class WorkforcePage {
   readonly teams = new Fetched<Team[]>(() => '/api/v1/teams');
   readonly columns: Column<Employee>[] = [
     { label: 'employees.reference', value: (e) => e.reference },
-    { label: 'common.name', value: (e) => e.name, link: (e) => ['/workforce', e.id] },
+    { label: 'common.name', value: (e) => e.name, link: (e) => ['/workforce', e.id], avatar: true },
     { label: 'employees.position', value: (e) => e.position },
     { label: 'common.status', value: (e) => this.translate.instant(`employmentStatus.${e.status}`) as string, badge: (e) => e.status },
   ];
@@ -123,11 +123,11 @@ export class WorkforcePage {
   template: `
     <app-state [loading]="employee.loading() && !employee.data()" [error]="employee.error()" (retry)="employee.load()" />
     @if (employee.data(); as e) {
-      <app-page-header [heading]="e.reference + ' · ' + e.name">
+      <app-page-header [heading]="e.name" [eyebrow]="e.reference">
         <span class="badge" [attr.data-status]="e.status">{{ 'employmentStatus.' + e.status | translate }}</span>
         @if (auth.can('employees.update')) { <button mat-stroked-button type="button" (click)="edit(e)">{{ 'common.edit' | translate }}</button> }
       </app-page-header>
-      <mat-card appearance="outlined" class="p-4">
+      <mat-card appearance="outlined" class="p-6">
         <dl class="details">
           <div><dt>{{ 'employees.position' | translate }}</dt><dd>{{ e.position || '—' }}</dd></div>
           <div><dt>{{ 'users.department' | translate }}</dt><dd>{{ e.department ?? '—' }}</dd></div>
@@ -141,7 +141,7 @@ export class WorkforcePage {
       </mat-card>
 
       @if (auth.can('employees.manage_salary')) {
-        <mat-card appearance="outlined" class="mt-4 p-4">
+        <mat-card appearance="outlined" class="mt-4 p-5">
           <h2 class="section">{{ 'employees.pay' | translate }}</h2>
           @if (pay.data()?.compensation; as c) {
             <dl class="details">
@@ -155,17 +155,17 @@ export class WorkforcePage {
         </mat-card>
       }
 
-      <mat-card appearance="outlined" class="mt-4 p-4">
+      <mat-card appearance="outlined" class="mt-4 p-5">
         <h2 class="section">{{ 'employees.certifications' | translate }}</h2>
         @for (c of e.certifications; track c.id) {
           <div class="row"><span class="flex-1">{{ c.name }} <span class="muted">{{ c.issuer }}</span></span><span class="muted text-sm">{{ c.expiresOn }}</span>
             @if (auth.can('employees.update')) { <button mat-icon-button type="button" (click)="removeCertification(c.id)" [attr.aria-label]="'common.remove' | translate"><mat-icon>close</mat-icon></button> }</div>
-        } @empty { <p class="muted">{{ 'common.empty' | translate }}</p> }
+        } @empty { <app-empty icon="workspace_premium" /> }
         @if (auth.can('employees.update')) { <button mat-button type="button" (click)="addCertification()">{{ 'employees.addCertification' | translate }}</button> }
       </mat-card>
 
       @if (e.attachments; as files) {
-        <mat-card appearance="outlined" class="mt-4 p-4">
+        <mat-card appearance="outlined" class="mt-4 p-5">
           <h2 class="section">{{ 'common.attachments' | translate }}</h2>
           @for (f of files; track f.id) {
             <div class="row"><span class="flex-1 truncate">{{ f.name }}</span>
@@ -255,7 +255,7 @@ export class ClientsPage {
   private readonly form = formOpener();
   readonly clients = new Fetched<ClientRecord[]>(() => '/api/v1/clients');
   readonly columns: Column<ClientRecord>[] = [
-    { label: 'common.name', value: (c) => c.name },
+    { label: 'common.name', value: (c) => c.name, avatar: true },
     { label: 'clients.contact', value: (c) => c.contactName },
     { label: 'auth.email', value: (c) => c.email },
     { label: 'profile.phone', value: (c) => c.phone },

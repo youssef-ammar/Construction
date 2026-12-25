@@ -17,9 +17,10 @@ import { confirmer } from '../shared/ui';
     <app-page-header [heading]="'company.details' | translate" />
     <app-state [loading]="loading()" [error]="error()" (retry)="load()" />
     <div class="grid gap-4 lg:grid-cols-3" [hidden]="loading() || error()">
-      <mat-card appearance="outlined" class="p-4 lg:col-span-2">
-        <div class="mb-3 flex items-center gap-3">
+      <mat-card appearance="outlined" class="p-5 lg:col-span-2">
+        <div class="mb-5 flex items-center gap-4">
           @if (logo()) { <img [src]="logo()" alt="" class="h-14 max-w-40 object-contain" /> }
+          @else { <span class="icon-tile"><mat-icon aria-hidden="true">image</mat-icon></span> }
           @if (auth.can('company.update')) {
             <button mat-stroked-button type="button" (click)="file.click()">{{ 'company.logo' | translate }}</button>
             <input #file type="file" accept="image/png,image/jpeg,image/webp" hidden (change)="upload(file)" />
@@ -45,7 +46,7 @@ import { confirmer } from '../shared/ui';
       </mat-card>
 
       @if (auth.can('departments.view')) {
-        <mat-card appearance="outlined" class="self-start p-4">
+        <mat-card appearance="outlined" class="self-start p-5">
           <h2 class="section">{{ 'company.departments' | translate }}</h2>
           @for (d of departments(); track d.id) {
             <div class="row">
@@ -55,7 +56,7 @@ import { confirmer } from '../shared/ui';
                 <button mat-icon-button type="button" (click)="removeDepartment(d)" [attr.aria-label]="'common.delete' | translate"><mat-icon>delete</mat-icon></button>
               }
             </div>
-          } @empty { <p class="muted">{{ 'common.empty' | translate }}</p> }
+          } @empty { <app-empty icon="account_tree" /> }
           @if (auth.can('departments.manage')) { <button mat-stroked-button type="button" (click)="editDepartment(null)">{{ 'common.add' | translate }}</button> }
         </mat-card>
       }
@@ -174,10 +175,10 @@ export class CompanyPage {
               <input matInput #q (input)="logs.filter('search', q.value)" /></mat-form-field>
           </div>
           @for (e of logs.items(); track e.id) {
-            <details class="border-b border-(--mat-sys-outline-variant) px-4 py-2">
+            <details class="entry border-b border-(--ui-border) px-4 py-3">
               <summary class="flex flex-wrap items-center gap-3">
-                <span class="muted text-sm">{{ e.createdAt | date: 'medium' }}</span><span>{{ e.actorName ?? '—' }}</span>
-                <span class="badge" dir="ltr">{{ e.action }}</span>
+                <span class="muted text-sm">{{ e.createdAt | date: 'medium' }}</span><span class="font-semibold">{{ e.actorName ?? '—' }}</span>
+                <span class="badge mono" dir="ltr">{{ e.action }}</span>
               </summary>
               <pre class="overflow-auto text-xs" dir="ltr">{{ { entity: e.entityType, id: e.entityId, before: e.before, after: e.after, ip: e.ip } | json }}</pre>
             </details>
@@ -195,7 +196,7 @@ export class CompanyPage {
           @for (e of security.items(); track e.id) {
             <div class="row px-4">
               <span class="muted text-sm">{{ e.createdAt | date: 'medium' }}</span><span class="flex-1">{{ e.userName ?? e.email ?? '—' }}</span>
-              <span class="badge" dir="ltr">{{ e.type }}</span><span class="muted text-sm">{{ e.ip }}</span>
+              <span class="badge mono" dir="ltr">{{ e.type }}</span><span class="muted text-sm">{{ e.ip }}</span>
             </div>
           }
           <app-state [loading]="security.loading()" [error]="security.failed()" [empty]="!security.total()" (retry)="security.reload()" />
@@ -218,7 +219,7 @@ export class AuditPage {
     <mat-card appearance="outlined">
       @for (c of companies(); track c.id) {
         <div class="row px-4">
-          <span class="flex-1">{{ c.name }}</span><span class="muted">{{ c.currency }}</span>
+          <span class="person flex-1"><app-avatar [name]="c.name" /><span class="row-title truncate">{{ c.name }}</span></span><span class="muted">{{ c.currency }}</span>
           <span class="muted text-sm">{{ 'platform.users' | translate }}: {{ c.users }}</span>
           <span class="badge" [attr.data-status]="c.status">{{ 'platform.status_' + c.status | translate }}</span>
           @if (c.id !== auth.me()?.company?.id) {

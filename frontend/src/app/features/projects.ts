@@ -85,7 +85,7 @@ function projectChoices() {
       }
     </app-page-header>
     <div class="filters">
-      <mat-form-field subscriptSizing="dynamic"><mat-label>{{ 'common.search' | translate }}</mat-label>
+      <mat-form-field class="grow"><mat-icon matPrefix aria-hidden="true">search</mat-icon><mat-label>{{ 'common.search' | translate }}</mat-label>
         <input matInput #q (input)="list.filter('search', q.value)" /></mat-form-field>
       <mat-form-field subscriptSizing="dynamic"><mat-label>{{ 'common.status' | translate }}</mat-label>
         <mat-select value="" (selectionChange)="list.filter('status', $event.value)">
@@ -98,9 +98,9 @@ function projectChoices() {
       <div class="table-scroll">
         <table mat-table [dataSource]="list.items()">
           <ng-container matColumnDef="reference"><th mat-header-cell *matHeaderCellDef>{{ 'projects.reference' | translate }}</th>
-            <td mat-cell *matCellDef="let p">{{ p.reference }}</td></ng-container>
+            <td mat-cell *matCellDef="let p"><span class="muted mono">{{ p.reference }}</span></td></ng-container>
           <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>{{ 'common.name' | translate }}</th>
-            <td mat-cell *matCellDef="let p"><a [routerLink]="['/projects', p.id]">{{ p.name }}</a></td></ng-container>
+            <td mat-cell *matCellDef="let p"><div class="person"><app-avatar [name]="p.name" /><a class="font-semibold" [routerLink]="['/projects', p.id]">{{ p.name }}</a></div></td></ng-container>
           <ng-container matColumnDef="status"><th mat-header-cell *matHeaderCellDef>{{ 'common.status' | translate }}</th>
             <td mat-cell *matCellDef="let p"><span class="badge" [attr.data-status]="p.status">{{ 'projectStatus.' + p.status | translate }}</span></td></ng-container>
           <ng-container matColumnDef="end"><th mat-header-cell *matHeaderCellDef>{{ 'projects.end' | translate }}</th>
@@ -139,16 +139,16 @@ export class ProjectsPage {
   imports: [...UI, MoneyPipe, RouterLink, RouterLinkActive, MatTabsModule, MoneyView, PlanView, TasksView, ReportsView, AssignedView, AttendanceView],
   template: `
     @if (project(); as p) {
-      <app-page-header [heading]="p.reference + ' · ' + p.name">
+      <app-page-header [heading]="p.name" [eyebrow]="p.reference">
         <span class="badge" [attr.data-status]="p.status">{{ 'projectStatus.' + p.status | translate }}</span>
         @if (auth.can('projects.update', p.id) && !p.archived) {
           <button mat-stroked-button type="button" (click)="edit(p)"><mat-icon>edit</mat-icon>{{ 'common.edit' | translate }}</button>
         }
         @if (auth.can('projects.delete', p.id)) {
-          <button mat-stroked-button type="button" (click)="archive(p)">{{ (p.archived ? 'projects.restore' : 'projects.archive') | translate }}</button>
+          <button mat-stroked-button type="button" (click)="archive(p)"><mat-icon>{{ p.archived ? 'unarchive' : 'archive' }}</mat-icon>{{ (p.archived ? 'projects.restore' : 'projects.archive') | translate }}</button>
         }
       </app-page-header>
-      <nav mat-tab-nav-bar [tabPanel]="panel" class="mb-4">
+      <nav mat-tab-nav-bar [tabPanel]="panel" class="mb-5">
         @for (t of tabs(p.id); track t) {
           <a mat-tab-link [routerLink]="['/projects', p.id, t]" routerLinkActive #rla="routerLinkActive" [active]="rla.isActive">{{ 'projects.' + t | translate }}</a>
         }
@@ -161,24 +161,24 @@ export class ProjectsPage {
           @case ('reports') { <app-reports [projectId]="p.id" /> }
           @case ('attendance') { <app-attendance [projectId]="p.id" /> }
           @case ('team') {
-          <mat-card appearance="outlined" class="mt-4 p-4">
+          <mat-card appearance="outlined" class="p-5">
             @if (auth.can('projects.assign', p.id)) {
-              <div class="mb-2"><button mat-flat-button type="button" (click)="addMember(p)">{{ 'projects.addMember' | translate }}</button></div>
+              <div class="mb-2 flex justify-end"><button mat-flat-button type="button" (click)="addMember(p)"><mat-icon>person_add</mat-icon>{{ 'projects.addMember' | translate }}</button></div>
             }
             @for (m of members(); track m.id) {
               <div class="row">
-                <div><div>{{ m.name }}</div><div class="muted text-sm" dir="ltr">{{ m.email }}</div></div>
+                <div class="person flex-1"><app-avatar [name]="m.name" /><div class="min-w-0"><div class="row-title">{{ m.name }}</div><div class="muted truncate text-sm" dir="ltr">{{ m.email }}</div></div></div>
                 <span class="badge">{{ m.roleName }}</span>
                 @if (auth.can('projects.assign', p.id) && m.userId !== auth.me()?.id) {
                   <button mat-icon-button type="button" (click)="removeMember(p, m)" [attr.aria-label]="'common.remove' | translate"><mat-icon>person_remove</mat-icon></button>
                 }
               </div>
-            } @empty { <p class="muted text-center">{{ 'common.empty' | translate }}</p> }
+            } @empty { <app-empty icon="group" /> }
           </mat-card>
             @if (auth.can('employees.view', p.id)) { <app-assigned [projectId]="p.id" /> }
           }
           @default {
-          <mat-card appearance="outlined" class="mt-4 p-4">
+          <mat-card appearance="outlined" class="p-6">
             <dl class="details">
               <div><dt>{{ 'projects.location' | translate }}</dt><dd>{{ p.location || '—' }}</dd></div>
               <div><dt>{{ 'projects.manager' | translate }}</dt><dd>{{ p.manager?.name ?? '—' }}</dd></div>

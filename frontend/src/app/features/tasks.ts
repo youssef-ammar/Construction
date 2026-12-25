@@ -8,6 +8,7 @@ import { MAT_DIALOG_DATA, MatDialog } from '@angular/material/dialog';
 import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../core/auth.service';
+import { LanguageService } from '../core/language.service';
 import { PRIORITIES, TASK_NEXT, TASK_STATUSES, Task, TaskDetail, TaskOptions, TaskStatus } from '../core/operations';
 import { Column, DataTable, Fetched, RowAction, actor, downloader } from '../shared/data';
 import { formOpener } from '../shared/form-dialog';
@@ -58,7 +59,7 @@ interface DialogData { projectId: string; taskId: string; all: Task[] }
       <mat-dialog-content>
         <div class="mb-3 flex flex-wrap items-center gap-2">
           <span class="badge" [attr.data-status]="t.status">{{ 'taskStatus.' + t.status | translate }}</span>
-          <span class="badge">{{ 'priority.' + t.priority | translate }}</span>
+          <span class="badge" [attr.data-status]="t.priority">{{ 'priority.' + t.priority | translate }}</span>
           @if (can('tasks.update')) {
             <button mat-stroked-button type="button" [matMenuTriggerFor]="move">{{ 'tasks.move' | translate }}</button>
             <mat-menu #move="matMenu">
@@ -162,10 +163,10 @@ export class TaskDialog {
   imports: [...UI, DataTable, MatButtonToggleModule, CdkDropListGroup, CdkDropList, CdkDrag],
   template: `
     <div class="filters">
-      <mat-button-toggle-group [value]="view()" (change)="view.set($event.value)" [attr.aria-label]="'projects.tasks' | translate">
+      <mat-button-toggle-group hideSingleSelectionIndicator [value]="view()" (change)="view.set($event.value)" [attr.aria-label]="'projects.tasks' | translate">
         @for (v of views; track v) { <mat-button-toggle [value]="v">{{ 'tasks.' + v | translate }}</mat-button-toggle> }
       </mat-button-toggle-group>
-      <mat-form-field subscriptSizing="dynamic"><mat-label>{{ 'common.search' | translate }}</mat-label><input matInput #q (input)="search.set(q.value)" /></mat-form-field>
+      <mat-form-field class="grow"><mat-icon matPrefix aria-hidden="true">search</mat-icon><mat-label>{{ 'common.search' | translate }}</mat-label><input matInput #q (input)="search.set(q.value)" /></mat-form-field>
       <mat-form-field subscriptSizing="dynamic"><mat-label>{{ 'common.status' | translate }}</mat-label>
         <mat-select value="" (selectionChange)="status.set($event.value)">
           <mat-option value="">{{ 'common.all' | translate }}</mat-option>
@@ -176,7 +177,7 @@ export class TaskDialog {
           <mat-option value="">{{ 'common.all' | translate }}</mat-option>
           @for (p of priorities; track p) { <mat-option [value]="p">{{ 'priority.' + p | translate }}</mat-option> }
         </mat-select></mat-form-field>
-      @if (can('tasks.create')) { <button mat-flat-button type="button" (click)="create()"><mat-icon>add</mat-icon>{{ 'tasks.new' | translate }}</button> }
+      @if (can('tasks.create')) { <button mat-flat-button type="button" class="ms-auto" (click)="create()"><mat-icon>add</mat-icon>{{ 'tasks.new' | translate }}</button> }
     </div>
     <app-state [loading]="tasks.loading() && !tasks.data()" [error]="tasks.error()" (retry)="tasks.load()" />
 
@@ -187,11 +188,19 @@ export class TaskDialog {
           <div class="board" cdkDropListGroup>
             @for (s of lanes; track s) {
               <section class="lane" cdkDropList [cdkDropListData]="s" (cdkDropListDropped)="drop($event)" [attr.aria-label]="'taskStatus.' + s | translate">
-                <h3 class="section text-sm">{{ 'taskStatus.' + s | translate }}</h3>
+                <div class="lane-head">
+                  <h3><span class="badge" [attr.data-status]="s">{{ 'taskStatus.' + s | translate }}</span></h3>
+                  <span class="muted font-semibold">{{ inLane(s).length }}</span>
+                </div>
                 @for (t of inLane(s); track t.id) {
                   <div class="card" cdkDrag [cdkDragData]="t" [cdkDragDisabled]="!can('tasks.update')">
                     <button type="button" class="link" (click)="open(t)">{{ t.title }}</button>
-                    <div class="muted text-sm">{{ t.dueDate ?? '' }} · {{ t.progress }}%</div>
+                    <div class="meter mt-3"><span [style.width.%]="t.progress"></span></div>
+                    <div class="muted mt-2 flex items-center justify-between gap-2 text-xs">
+                      <span>{{ t.dueDate ?? '' }} · {{ t.progress }}%</span>
+                      <span class="stack">@for (a of t.assignees; track a.id) { <app-avatar size="sm" [name]="a.name" [title]="a.name" /> }</span>
+                    </div>
+                    <span class="badge mt-2" [attr.data-status]="t.priority">{{ 'priority.' + t.priority | translate }}</span>
                   </div>
                 }
               </section>
@@ -200,21 +209,22 @@ export class TaskDialog {
         }
         @case ('calendar') {
           <div class="mb-2 flex items-center gap-2">
-            <button mat-button type="button" (click)="shift(-1)">{{ 'common.previous' | translate }}</button>
+            <button mat-stroked-button type="button" (click)="shift(-1)">{{ 'common.previous' | translate }}</button>
             <b dir="ltr">{{ month() }}</b>
-            <button mat-button type="button" (click)="shift(1)">{{ 'common.next' | translate }}</button>
+            <button mat-stroked-button type="button" (click)="shift(1)">{{ 'common.next' | translate }}</button>
           </div>
           <div class="calendar">
+            @for (name of weekdays(); track $index) { <div class="weekday">{{ name }}</div> }
             @for (d of days(); track d.date) {
-              <div [class.muted]="!d.inMonth">
-                <div>{{ d.day }}</div>
-                @for (t of d.tasks; track t.id) { <button type="button" class="link block truncate" (click)="open(t)">{{ t.title }}</button> }
+              <div [class.out]="!d.inMonth" [class.today]="d.date === today">
+                <span class="daynum">{{ d.day }}</span>
+                @for (t of d.tasks; track t.id) { <button type="button" class="link event" (click)="open(t)">{{ t.title }}</button> }
               </div>
             }
           </div>
         }
         @case ('gantt') {
-          <mat-card appearance="outlined" class="p-3">
+          <mat-card appearance="outlined" class="p-5">
             @if (gantt(); as g) {
               <div class="gantt-row muted text-sm"><span></span><div class="flex justify-between"><span>{{ g.from }}</span><span>{{ g.to }}</span></div></div>
               @for (r of g.rows; track r.task.id) {
@@ -225,13 +235,12 @@ export class TaskDialog {
                   </div>
                 </div>
               }
-            } @else { <p class="muted text-center">{{ 'common.empty' | translate }}</p> }
-            <p class="muted text-sm">{{ 'tasks.undated' | translate }}</p>
+            } @else { <app-empty icon="view_timeline" /> }
+            <p class="muted mb-0 text-xs">{{ 'tasks.undated' | translate }}</p>
           </mat-card>
         }
       }
     }`,
-  styles: `.link { background: none; border: 0; padding: 0; color: var(--mat-sys-primary); cursor: pointer; font: inherit; }`,
 })
 export class TasksView implements OnInit {
   readonly projectId = input.required<string>();
@@ -251,6 +260,14 @@ export class TasksView implements OnInit {
   readonly status = signal('');
   readonly priority = signal('');
   readonly month = signal(new Date().toISOString().slice(0, 7));
+
+  readonly today = iso(Date.now());
+  private readonly language = inject(LanguageService);
+  /** Monday first, in the reader's language. */
+  readonly weekdays = computed(() => {
+    const format = new Intl.DateTimeFormat(this.language.current(), { weekday: 'short', timeZone: 'UTC' });
+    return Array.from({ length: 7 }, (_, i) => format.format(Date.UTC(2024, 0, 1 + i)));
+  });
 
   readonly shown = computed(() => {
     const q = this.search().toLowerCase();
@@ -290,7 +307,7 @@ export class TasksView implements OnInit {
   readonly columns: Column<Task>[] = [
     { label: 'tasks.title', value: (t) => t.title },
     { label: 'common.status', value: (t) => this.translate.instant(`taskStatus.${t.status}`) as string, badge: (t) => t.status },
-    { label: 'tasks.priority', value: (t) => this.translate.instant(`priority.${t.priority}`) as string },
+    { label: 'tasks.priority', value: (t) => this.translate.instant(`priority.${t.priority}`) as string, badge: (t) => t.priority },
     { label: 'tasks.assignees', value: (t) => t.assignees.map((a) => a.name).join(', ') || '—' },
     { label: 'tasks.due', value: (t) => t.dueDate },
     { label: 'tasks.progress', value: (t) => `${t.progress}%` },

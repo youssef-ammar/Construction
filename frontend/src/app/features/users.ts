@@ -109,7 +109,7 @@ export class OverridesDialog {
       }
     </app-page-header>
     <div class="filters">
-      <mat-form-field subscriptSizing="dynamic"><mat-label>{{ 'common.search' | translate }}</mat-label>
+      <mat-form-field class="grow"><mat-icon matPrefix aria-hidden="true">search</mat-icon><mat-label>{{ 'common.search' | translate }}</mat-label>
         <input matInput #q (input)="list.filter('search', q.value)" /></mat-form-field>
       <mat-form-field subscriptSizing="dynamic"><mat-label>{{ 'common.status' | translate }}</mat-label>
         <mat-select value="" (selectionChange)="list.filter('status', $event.value)">
@@ -122,7 +122,7 @@ export class OverridesDialog {
       <div class="table-scroll">
         <table mat-table [dataSource]="list.items()">
           <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>{{ 'common.name' | translate }}</th>
-            <td mat-cell *matCellDef="let u"><div>{{ u.firstName }} {{ u.lastName }}</div><div class="muted text-sm" dir="ltr">{{ u.email }}</div></td></ng-container>
+            <td mat-cell *matCellDef="let u"><div class="person py-2"><app-avatar [name]="u.firstName + ' ' + u.lastName" /><div><div class="row-title">{{ u.firstName }} {{ u.lastName }}</div><div class="muted text-xs" dir="ltr">{{ u.email }}</div></div></div></td></ng-container>
           <ng-container matColumnDef="roles"><th mat-header-cell *matHeaderCellDef>{{ 'users.roles' | translate }}</th>
             <td mat-cell *matCellDef="let u">@for (r of u.roles; track r.id) { <span class="badge me-1">{{ r.name }}</span> }</td></ng-container>
           <ng-container matColumnDef="status"><th mat-header-cell *matHeaderCellDef>{{ 'common.status' | translate }}</th>

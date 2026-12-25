@@ -1,4 +1,5 @@
 {
+  "hero": { "title": "Chaque chantier, chaque dinar, au même endroit.", "text": "Planifiez les travaux, suivez l’avancement sur site et voyez où va l’argent.", "one": "Projets, phases et rapports journaliers", "two": "Équipes, pointage et feuilles de temps", "three": "Budgets, dépenses et paiements clients" },
   "app": {
     "name": "ERP Construction"
   },
@@ -40,7 +41,7 @@
     "to": "Au",
     "project": "Projet"
   },
-  "nav": {
+  "nav": { "groupWork": "Espace de travail", "groupDelivery": "Chantiers", "groupPeople": "Équipes", "groupAdmin": "Administration",
     "projects": "Projets",
     "users": "Utilisateurs",
     "roles": "Rôles et permissions",
@@ -61,7 +62,7 @@
     "time": "Congés et feuilles de temps",
     "clients": "Clients"
   },
-  "auth": {
+  "auth": { "welcome": "Bon retour", "welcomeText": "Connectez-vous à l’espace de votre entreprise.",
     "signIn": "Se connecter",
     "email": "E-mail",
     "password": "Mot de passe",
@@ -480,7 +481,7 @@
     "noEmployee": "Votre compte n’est pas lié à une fiche employé. Contactez les RH.",
     "tasks": "Mes tâches ouvertes"
   },
-  "dashboard": {
+  "dashboard": { "subtitle": "L’état de vos projets et de vos équipes aujourd’hui.",
     "total": "Projets",
     "active": "Actifs",
     "completed": "Terminés",

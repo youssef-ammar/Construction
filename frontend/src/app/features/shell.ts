@@ -15,35 +15,49 @@ import { UI } from '../shared/material';
   imports: [...UI, RouterOutlet, RouterLink, RouterLinkActive, MatSidenavModule, MatToolbarModule],
   template: `
     <mat-sidenav-container class="h-dvh">
-      <mat-sidenav #sidenav [mode]="narrow() ? 'over' : 'side'" [opened]="!narrow()" class="w-64">
-        <div class="px-5 py-4">
-          <div class="font-semibold">{{ 'app.name' | translate }}</div>
-          <div class="muted truncate text-sm">{{ auth.me()?.company?.name }}</div>
+      <mat-sidenav #sidenav class="rail" [mode]="narrow() ? 'over' : 'side'" [opened]="!narrow()">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"><mat-icon>apartment</mat-icon></span>
+          <div class="min-w-0">
+            <div class="brand-name">{{ 'app.name' | translate }}</div>
+            <div class="brand-company truncate">{{ auth.me()?.company?.name }}</div>
+          </div>
         </div>
-        <nav [attr.aria-label]="'nav.main' | translate" class="px-3">
-          @for (item of items(); track item.path) {
-            <a [routerLink]="item.path" routerLinkActive="nav-active" ariaCurrentWhenActive="page" class="nav-link" (click)="narrow() && sidenav.close()">
-              <mat-icon aria-hidden="true">{{ item.icon }}</mat-icon><span>{{ item.label | translate }}</span>
-            </a>
+        <nav [attr.aria-label]="'nav.main' | translate" class="px-3 pb-6">
+          @for (group of groups(); track group.label) {
+            <div class="nav-group">{{ group.label | translate }}</div>
+            @for (item of group.items; track item.path) {
+              <a [routerLink]="item.path" routerLinkActive="nav-active" ariaCurrentWhenActive="page" class="nav-link" (click)="narrow() && sidenav.close()">
+                <mat-icon aria-hidden="true">{{ item.icon }}</mat-icon><span>{{ item.label | translate }}</span>
+              </a>
+            }
           }
         </nav>
       </mat-sidenav>
 
       <mat-sidenav-content>
-        <mat-toolbar class="sticky top-0 z-10 border-b border-(--mat-sys-outline-variant)">
+        <mat-toolbar class="topbar sticky top-0 z-10">
           @if (narrow()) {
             <button mat-icon-button type="button" (click)="sidenav.toggle()" [attr.aria-label]="'nav.menu' | translate"><mat-icon>menu</mat-icon></button>
           }
-          <nav [attr.aria-label]="'nav.breadcrumb' | translate" class="flex items-center gap-1 text-sm">
-            @if (section(); as s) { <a [routerLink]="s.path" class="muted">{{ s.label | translate }}</a> }
+          <nav [attr.aria-label]="'nav.breadcrumb' | translate" class="flex items-center gap-2 text-sm font-medium">
+            @if (section(); as s) {
+              <mat-icon class="muted crumb-icon" aria-hidden="true">{{ s.icon }}</mat-icon>
+              <a [routerLink]="s.path" class="crumb">{{ s.label | translate }}</a>
+            }
           </nav>
           <span class="flex-1"></span>
           <button mat-icon-button type="button" (click)="theme.toggle()" [attr.aria-label]="'nav.theme' | translate">
             <mat-icon>{{ theme.dark() ? 'light_mode' : 'dark_mode' }}</mat-icon>
           </button>
           <button mat-icon-button type="button" [matMenuTriggerFor]="languages" [attr.aria-label]="'nav.language' | translate"><mat-icon>language</mat-icon></button>
-          <button mat-button type="button" [matMenuTriggerFor]="account">
-            <mat-icon>account_circle</mat-icon><span class="hidden sm:inline">{{ auth.me()?.firstName }}</span>
+          <span class="divider" aria-hidden="true"></span>
+          <button mat-button type="button" class="account" [matMenuTriggerFor]="account">
+            <span class="person">
+              <app-avatar size="sm" [name]="fullName()" />
+              <span class="hidden sm:inline">{{ auth.me()?.firstName }}</span>
+              <mat-icon class="muted" aria-hidden="true">expand_more</mat-icon>
+            </span>
           </button>
           <mat-menu #languages="matMenu">
             @for (l of langs; track l.code) { <button mat-menu-item type="button" (click)="setLanguage(l.code)">{{ l.label }}</button> }
@@ -53,7 +67,7 @@ import { UI } from '../shared/material';
             <button mat-menu-item type="button" (click)="auth.logout()"><mat-icon>logout</mat-icon>{{ 'nav.logout' | translate }}</button>
           </mat-menu>
         </mat-toolbar>
-        <main class="mx-auto max-w-7xl p-4 md:p-6"><router-outlet /></main>
+        <main class="mx-auto max-w-[1320px] p-4 md:p-8"><router-outlet /></main>
       </mat-sidenav-content>
     </mat-sidenav-container>`,
 })
@@ -79,21 +93,27 @@ export class Shell {
   readonly items = computed(() => {
     const me = this.auth.me();
     return [
-      { path: '/dashboard', label: 'nav.dashboard', icon: 'dashboard', show: true },
-      { path: '/my-work', label: 'nav.mywork', icon: 'assignment_ind', show: true },
-      { path: '/projects', label: 'nav.projects', icon: 'apartment', show: true },
-      { path: '/approvals', label: 'nav.approvals', icon: 'fact_check', show: ['daily_reports.approve', 'projects.approve', 'tasks.approve', 'attendance.approve'].some((p) => me?.permissions.any.includes(p)) },
-      { path: '/workforce', label: 'nav.workforce', icon: 'engineering', show: !!me?.permissions.any.includes('employees.view') },
-      { path: '/time', label: 'nav.time', icon: 'schedule', show: true },
-      { path: '/clients', label: 'nav.clients', icon: 'handshake', show: this.auth.can('projects.view') },
-      { path: '/users', label: 'nav.users', icon: 'group', show: this.auth.can('users.view') },
-      { path: '/roles', label: 'nav.roles', icon: 'admin_panel_settings', show: this.auth.can('roles.view') },
-      { path: '/company', label: 'nav.company', icon: 'business', show: this.auth.can('company.view') },
-      { path: '/audit', label: 'nav.audit', icon: 'history', show: this.auth.can('audit.view') },
-      { path: '/platform', label: 'nav.platform', icon: 'domain_add', show: !!me?.isPlatformAdmin },
+      { path: '/dashboard', group: 'nav.groupWork', label: 'nav.dashboard', icon: 'dashboard', show: true },
+      { path: '/my-work', group: 'nav.groupWork', label: 'nav.mywork', icon: 'assignment_ind', show: true },
+      { path: '/projects', group: 'nav.groupDelivery', label: 'nav.projects', icon: 'apartment', show: true },
+      { path: '/approvals', group: 'nav.groupWork', label: 'nav.approvals', icon: 'fact_check', show: ['daily_reports.approve', 'projects.approve', 'tasks.approve', 'attendance.approve'].some((p) => me?.permissions.any.includes(p)) },
+      { path: '/workforce', group: 'nav.groupPeople', label: 'nav.workforce', icon: 'engineering', show: !!me?.permissions.any.includes('employees.view') },
+      { path: '/time', group: 'nav.groupPeople', label: 'nav.time', icon: 'schedule', show: true },
+      { path: '/clients', group: 'nav.groupDelivery', label: 'nav.clients', icon: 'handshake', show: this.auth.can('projects.view') },
+      { path: '/users', group: 'nav.groupPeople', label: 'nav.users', icon: 'group', show: this.auth.can('users.view') },
+      { path: '/roles', group: 'nav.groupAdmin', label: 'nav.roles', icon: 'admin_panel_settings', show: this.auth.can('roles.view') },
+      { path: '/company', group: 'nav.groupAdmin', label: 'nav.company', icon: 'business', show: this.auth.can('company.view') },
+      { path: '/audit', group: 'nav.groupAdmin', label: 'nav.audit', icon: 'history', show: this.auth.can('audit.view') },
+      { path: '/platform', group: 'nav.groupAdmin', label: 'nav.platform', icon: 'domain_add', show: !!me?.isPlatformAdmin },
     ].filter((i) => i.show);
   });
-  readonly section = computed(() =>
-    [...this.items(), { path: '/profile', label: 'nav.profile' }].find((i) => this.url().startsWith(i.path)),
+  readonly groups = computed(() =>
+    ['nav.groupWork', 'nav.groupDelivery', 'nav.groupPeople', 'nav.groupAdmin']
+      .map((label) => ({ label, items: this.items().filter((i) => i.group === label) }))
+      .filter((g) => g.items.length),
   );
+  readonly section = computed(() =>
+    [...this.items(), { path: '/profile', label: 'nav.profile', icon: 'manage_accounts' }].find((i) => this.url().startsWith(i.path)),
+  );
+  readonly fullName = computed(() => `${this.auth.me()?.firstName ?? ''} ${this.auth.me()?.lastName ?? ''}`);
 }

@@ -58,7 +58,7 @@ export class TimePage {
   private label = (key: string) => this.translate.instant(key) as string;
 
   readonly leaveColumns: Column<Leave>[] = [
-    { label: 'employees.employee', value: (l) => l.employee },
+    { label: 'employees.employee', value: (l) => l.employee, avatar: true },
     { label: 'leave.type', value: (l) => this.label(`leaveType.${l.type}`) },
     { label: 'common.from', value: (l) => l.startDate },
     { label: 'common.to', value: (l) => l.endDate },
@@ -72,7 +72,7 @@ export class TimePage {
       run: (l) => void this.act(() => firstValueFrom(this.http.post(`/api/v1/leave-requests/${l.id}/cancel`, {})), () => this.leave.reload()) },
   ];
   readonly sheetColumns: Column<Timesheet>[] = [
-    { label: 'employees.employee', value: (s) => s.employee },
+    { label: 'employees.employee', value: (s) => s.employee, avatar: true },
     { label: 'timesheet.week', value: (s) => s.weekStart },
     { label: 'attendance.hours', value: (s) => s.hours },
     { label: 'common.project', value: (s) => [...new Set(s.entries.map((e) => e.project))].join(', ') },
@@ -106,19 +106,19 @@ interface Line { projectId: string; taskId: string; phaseId: string | null; date
     <app-page-header [heading]="'nav.mywork' | translate" />
     <app-state [loading]="work.loading() && !work.data()" [error]="work.error()" (retry)="work.load()" />
 
-    <mat-card appearance="outlined" class="mb-4 p-4">
+    <mat-card appearance="outlined" class="mb-4 p-5">
       <h2 class="section">{{ 'work.tasks' | translate }}</h2>
       @for (t of tasks.data(); track t.id) {
         <div class="row"><a class="flex-1" [routerLink]="['/projects', t.projectId, 'tasks']">{{ t.title }}</a><span class="muted">{{ t.project }}</span>
           <span class="badge" [attr.data-status]="t.status">{{ 'taskStatus.' + t.status | translate }}</span><span class="muted text-sm">{{ t.dueDate }}</span></div>
-      } @empty { <p class="muted">{{ 'common.empty' | translate }}</p> }
+      } @empty { <app-empty icon="task_alt" /> }
     </mat-card>
 
     @if (work.data(); as w) {
-      @if (!w.employee) { <p class="muted">{{ 'work.noEmployee' | translate }}</p> }
+      @if (!w.employee) { <p class="notice info"><mat-icon aria-hidden="true">info</mat-icon>{{ 'work.noEmployee' | translate }}</p> }
       @else {
         <div class="grid gap-4 lg:grid-cols-2">
-          <mat-card appearance="outlined" class="p-4">
+          <mat-card appearance="outlined" class="p-5">
             <h2 class="section">{{ 'projects.attendance' | translate }}</h2>
             @if (w.openCheckIn; as open) {
               <p>{{ 'attendance.since' | translate }} {{ open.since | date: 'short' }} · {{ open.project }}</p>
@@ -135,7 +135,7 @@ interface Line { projectId: string; taskId: string; phaseId: string | null; date
             <button mat-button type="button" (click)="requestLeave()">{{ 'leave.new' | translate }}</button>
           </mat-card>
 
-          <mat-card appearance="outlined" class="p-4">
+          <mat-card appearance="outlined" class="p-5">
             <h2 class="section">{{ 'timesheet.mine' | translate }}</h2>
             <mat-form-field subscriptSizing="dynamic"><mat-label>{{ 'timesheet.week' | translate }}</mat-label>
               <input matInput type="date" #week [value]="weekStart()" (change)="selectWeek(week.value)" /></mat-form-field>

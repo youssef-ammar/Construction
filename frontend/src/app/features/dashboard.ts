@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -11,14 +11,25 @@ import { UI } from '../shared/material';
 import { MoneyPipe } from '../shared/money.pipe';
 
 @Component({
-  imports: [...UI, RouterLink, DatePipe, BarChart, MoneyPipe],
+  imports: [...UI, RouterLink, DatePipe, DecimalPipe, BarChart, MoneyPipe],
   template: `
-    <app-page-header [heading]="'nav.dashboard' | translate" />
+    <app-page-header [heading]="'nav.dashboard' | translate" [subtitle]="'dashboard.subtitle' | translate" />
     <app-state [loading]="summary.loading()" [error]="summary.error()" (retry)="summary.load()" />
     @if (summary.data(); as s) {
+      <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
+        <a class="tile" routerLink="/projects"><span class="icon-tile"><mat-icon>apartment</mat-icon></span><span class="muted">{{ 'dashboard.total' | translate }}</span><b>{{ s.projects.total }}</b></a>
+        <div class="tile" data-status="ACTIVE"><span class="icon-tile"><mat-icon>play_circle</mat-icon></span><span class="muted">{{ 'dashboard.active' | translate }}</span><b>{{ s.projects.active }}</b></div>
+        <div class="tile" data-status="COMPLETED"><span class="icon-tile"><mat-icon>task_alt</mat-icon></span><span class="muted">{{ 'dashboard.completed' | translate }}</span><b>{{ s.projects.completed }}</b></div>
+        <div class="tile" [attr.data-status]="s.projects.delayed ? 'DELAYED' : null"><span class="icon-tile"><mat-icon>running_with_errors</mat-icon></span><span class="muted">{{ 'dashboard.delayed' | translate }}</span><b>{{ s.projects.delayed }}</b></div>
+        <a class="tile" routerLink="/approvals" [attr.data-status]="s.pending ? 'PENDING' : null"><span class="icon-tile"><mat-icon>fact_check</mat-icon></span><span class="muted">{{ 'dashboard.pending' | translate }}</span><b>{{ s.pending }}</b></a>
+        <div class="tile" [attr.data-status]="s.overdueTasks ? 'DELAYED' : null"><span class="icon-tile"><mat-icon>alarm</mat-icon></span><span class="muted">{{ 'dashboard.overdue' | translate }}</span><b>{{ s.overdueTasks }}</b></div>
+        @if (s.activeEmployees !== undefined) { <div class="tile"><span class="icon-tile"><mat-icon>engineering</mat-icon></span><span class="muted">{{ 'dashboard.employees' | translate }}</span><b>{{ s.activeEmployees }}</b></div> }
+        @for (b of s.approvedBudgets; track b.currency) { <div class="tile"><span class="icon-tile"><mat-icon>account_balance_wallet</mat-icon></span><span class="muted">{{ 'dashboard.budgets' | translate }}</span><b>{{ b.total | money: b.currency }}</b></div> }
+      </div>
+
       @if (s.money; as money) {
-        <mat-card appearance="outlined" class="mb-4 p-4">
-          <h2 class="section">{{ 'money.where' | translate }}</h2>
+        <mat-card appearance="outlined" class="mt-4">
+          <h2 class="section m-0 px-4 py-4">{{ 'money.where' | translate }}</h2>
           <div class="table-scroll">
             <table class="data">
               <thead><tr>
@@ -29,10 +40,15 @@ import { MoneyPipe } from '../shared/money.pipe';
                   <tr>
                     <td><a [routerLink]="['/projects', p.id, 'money']">{{ p.name }}</a></td>
                     <td>{{ p.budget | money: p.currency }}</td>
-                    <td>{{ p.spent | money: p.currency }}</td>
+                    <td class="font-semibold">{{ p.spent | money: p.currency }}</td>
                     <td>
-                      @if (p.overBudget) { <span class="badge error-text">{{ 'money.overBudget' | translate }}</span> }
-                      @else { <div class="meter min-w-24" role="img" [attr.aria-label]="(p.spent | money: p.currency) + ' / ' + (p.budget | money: p.currency)"><span [style.width.%]="share(p)"></span></div> }
+                      @if (p.overBudget) { <span class="badge" data-status="DELAYED">{{ 'money.overBudget' | translate }}</span> }
+                      @else {
+                        <div class="flex items-center gap-2">
+                          <div class="meter min-w-24 flex-1" role="img" [attr.aria-label]="(p.spent | money: p.currency) + ' / ' + (p.budget | money: p.currency)"><span [style.width.%]="share(p)"></span></div>
+                          <span class="muted w-10 text-xs" dir="ltr">{{ share(p) | number: '1.0-0' }}%</span>
+                        </div>
+                      }
                     </td>
                     <td>{{ p.received | money: p.currency }}</td>
                   </tr>
@@ -42,45 +58,40 @@ import { MoneyPipe } from '../shared/money.pipe';
           </div>
         </mat-card>
       }
-      <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <a class="tile" routerLink="/projects"><span class="muted">{{ 'dashboard.total' | translate }}</span><b>{{ s.projects.total }}</b></a>
-        <div class="tile"><span class="muted">{{ 'dashboard.active' | translate }}</span><b>{{ s.projects.active }}</b></div>
-        <div class="tile"><span class="muted">{{ 'dashboard.completed' | translate }}</span><b>{{ s.projects.completed }}</b></div>
-        <div class="tile"><span class="muted">{{ 'dashboard.delayed' | translate }}</span><b>{{ s.projects.delayed }}</b></div>
-        <a class="tile" routerLink="/approvals"><span class="muted">{{ 'dashboard.pending' | translate }}</span><b>{{ s.pending }}</b></a>
-        <div class="tile"><span class="muted">{{ 'dashboard.overdue' | translate }}</span><b>{{ s.overdueTasks }}</b></div>
-        @if (s.activeEmployees !== undefined) { <div class="tile"><span class="muted">{{ 'dashboard.employees' | translate }}</span><b>{{ s.activeEmployees }}</b></div> }
-        @for (b of s.approvedBudgets; track b.currency) { <div class="tile"><span class="muted">{{ 'dashboard.budgets' | translate }}</span><b>{{ b.total | money: b.currency }}</b></div> }
-      </div>
 
       <div class="mt-4 grid gap-4 lg:grid-cols-2">
         @if (s.projects.byStatus.length) {
-          <mat-card appearance="outlined" class="p-4">
+          <mat-card appearance="outlined" class="p-5">
             <h2 class="section">{{ 'dashboard.byStatus' | translate }}</h2>
             <app-bar-chart [title]="'dashboard.byStatus' | translate" [labels]="statusLabels()" [values]="statusValues()" />
           </mat-card>
         }
         @if (s.projects.progress.length) {
-          <mat-card appearance="outlined" class="p-4">
+          <mat-card appearance="outlined" class="p-5">
             <h2 class="section">{{ 'dashboard.progress' | translate }}</h2>
             <app-bar-chart [title]="'dashboard.progress' | translate" [labels]="progressLabels()" [values]="progressValues()" [max]="100" suffix="%" />
           </mat-card>
         }
-        <mat-card appearance="outlined" class="p-4">
+        <mat-card appearance="outlined" class="p-5">
           <h2 class="section">{{ 'dashboard.deadlines' | translate }}</h2>
           @for (d of s.deadlines; track $index) {
             <div class="row">
-              <div class="min-w-0"><div class="truncate">{{ d.title }}</div><a class="text-sm" [routerLink]="['/projects', d.projectId]">{{ d.project }}</a></div>
+              <div class="date-chip"><b>{{ d.date | date: 'd' }}</b><span>{{ d.date | date: 'MMM' }}</span></div>
+              <div class="min-w-0 flex-1"><div class="row-title truncate">{{ d.title }}</div><a class="text-sm" [routerLink]="['/projects', d.projectId]">{{ d.project }}</a></div>
               <span class="muted text-sm">{{ d.date }}</span>
             </div>
-          } @empty { <p class="muted">{{ 'common.empty' | translate }}</p> }
+          } @empty { <app-empty icon="event_available" /> }
         </mat-card>
         @if (s.recent; as recent) {
-          <mat-card appearance="outlined" class="p-4">
+          <mat-card appearance="outlined" class="p-5">
             <h2 class="section">{{ 'dashboard.recent' | translate }}</h2>
             @for (r of recent; track r.id) {
-              <div class="row"><span><span dir="ltr">{{ r.action }}</span> · {{ r.by ?? '—' }}</span><span class="muted text-sm">{{ r.at | date: 'short' }}</span></div>
-            }
+              <div class="row">
+                <app-avatar size="sm" [name]="r.by ?? '—'" />
+                <div class="min-w-0 flex-1"><div class="row-title truncate">{{ r.by ?? '—' }}</div><div class="muted mono truncate" dir="ltr">{{ r.action }}</div></div>
+                <span class="muted text-xs">{{ r.at | date: 'short' }}</span>
+              </div>
+            } @empty { <app-empty icon="history" /> }
           </mat-card>
         }
       </div>
