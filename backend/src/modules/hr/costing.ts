@@ -11,9 +11,13 @@ export async function priceAttendance(tx: Tx, where: Prisma.AttendanceWhereInput
   const pay = new Map(
     (await tx.employeeCompensation.findMany({ where: { employeeId: { in: rows.map((r) => r.employeeId) } } })).map((p) => [p.employeeId, p]),
   );
+  const history = await tx.employeeRate.findMany({ where: { employeeId: { in: rows.map((r) => r.employeeId) } }, orderBy: { effectiveFrom: 'desc' } });
   for (const row of rows) {
     const current = pay.get(row.employeeId) ?? null;
-    const rate = row.costRate ?? hourlyCostRate(current);
+    // The rate agreed for that project on that date comes first, then the usual rate, then the current pay record.
+    const dated = history.filter((h) => h.employeeId === row.employeeId && h.effectiveFrom <= row.date);
+    const agreed = dated.find((h) => h.projectId === row.projectId) ?? dated.find((h) => h.projectId === null);
+    const rate = row.costRate ?? (agreed ? hourlyCostRate({ dailyRate: agreed.dailyRate, hourlyRate: agreed.dailyRate }) : hourlyCostRate(current));
     const multiplier = row.overtimeMultiplier ?? current?.overtimeMultiplier ?? new Prisma.Decimal(1);
     await tx.attendance.update({
       where: { id: row.id },

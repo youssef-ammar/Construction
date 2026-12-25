@@ -34,3 +34,43 @@
 details.entry > summary { cursor: pointer; }
 details.entry[open] { background: var(--ui-surface-2); }
 details.entry pre { margin: 10px 0 4px; padding: 12px; border-radius: var(--ui-radius-sm); background: var(--ui-neutral-soft); }
+
+/* Payroll: one line per worker that reads left to right, from who to what to do. */
+.worker.mat-mdc-card { display: grid; grid-template-columns: minmax(190px, 1.5fr) repeat(4, minmax(0, 1fr)) auto; align-items: center; gap: 16px; padding: 16px 20px; flex-direction: row; }
+.fig { min-width: 0; }
+.fig small, .sum-line small { display: block; color: var(--ui-muted); font-size: 0.7rem; font-weight: 600; }
+.fig b { display: block; font-family: var(--ui-display); font-size: 1.05rem; overflow-wrap: anywhere; }
+.fig > span:not(.badge) { color: var(--ui-muted); font-size: 0.72rem; }
+.fig.owed b { font-size: 1.3rem; }
+.fig.owed.due b, .sum-line .due b { color: var(--ui-warn); }
+.fig .badge { white-space: normal; }
+.worker .act { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+@media (max-width: 1500px) {
+  .worker.mat-mdc-card { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: start; }
+  .worker .who, .worker .act { grid-column: 1 / -1; }
+  .worker .act { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+}
+@media (max-width: 760px) { .worker.mat-mdc-card { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--ui-border-strong); background: var(--ui-surface); color: inherit; font: inherit; font-weight: 550; cursor: pointer; }
+.chips button.on { background: var(--ui-primary); border-color: var(--ui-primary); color: var(--ui-on-primary); }
+
+mat-card.sum-line { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 24px 28px; }
+.sum-line > div { min-width: 0; }
+.sum-line b { display: block; font-family: var(--ui-display); font-size: clamp(1.4rem, 3vw, 2.2rem); line-height: 1.25; overflow-wrap: anywhere; }
+.sum-line span { display: block; min-height: 1.2em; color: var(--ui-muted); font-size: 0.8rem; }
+.sum-line i { font-style: normal; font-size: 2rem; color: var(--ui-muted); }
+.struck { text-decoration: line-through; color: var(--ui-muted); }
+[dir='rtl'] .flip { transform: scaleX(-1); }
+.tile small { display: block; margin-top: 4px; color: var(--ui-muted); font-size: 0.75rem; }
+.bar-row { padding-block: 8px; }
+.bar-row > div:first-child { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
+
+.payday { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; margin-bottom: 16px; padding: 16px 24px; border-radius: var(--ui-radius); border: 1px solid var(--ui-border); background: var(--ui-surface); box-shadow: var(--ui-shadow); color: var(--ui-text); }
+.payday:hover { text-decoration: none; border-color: var(--ui-accent); }
+.payday.due { background: var(--ui-warn-soft); border-color: transparent; }
+.payday > mat-icon { color: var(--ui-link); }
+.payday small { display: block; color: var(--ui-muted); font-size: 0.72rem; font-weight: 600; }
+.payday b { font-family: var(--ui-display); font-size: 1.4rem; }
+.payday em { margin-inline-start: auto; font-style: normal; font-weight: 650; color: var(--ui-link); }

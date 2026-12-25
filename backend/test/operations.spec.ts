@@ -413,3 +413,70 @@ describe('where the money goes', () => {
     await rival.get(`/projects/${site}/money`).expect(404);
   });
 });
+
+describe('payroll', () => {
+  const day = (n: number) => addDays(today, n);
+  let labourer: string;
+
+  beforeAll(async () => {
+    labourer = (await boss.post('/employees', { reference: 'PAY-1', firstName: 'Ali', lastName: 'Labourer' }).expect(201)).body.id;
+    await boss.post(`/projects/${project}/employees`, { employeeId: labourer }).expect(204);
+    for (const n of [-10, -9, -1]) {
+      await boss.put(`/projects/${project}/attendance`, { date: day(n), entries: [{ employeeId: labourer, status: 'PRESENT', hours: 8, overtimeHours: 0 }] }).expect(204);
+    }
+    await boss.put(`/payroll/${labourer}/schedule`, { frequency: 'DAILY', payDay: 1 }).expect(204);
+  });
+
+  const account = async () => (await boss.get(`/payroll/${labourer}`).expect(200)).body;
+
+  it('prices each day at the rate agreed for its date', async () => {
+    expect((await account()).unpricedDays).toBe(3);
+    await boss.post(`/payroll/${labourer}/rates`, { dailyRate: '50', effectiveFrom: day(-30) }).expect(204);
+    expect((await account()).earned).toBe('150.000');
+    await boss.post(`/payroll/${labourer}/rates`, { dailyRate: '60', effectiveFrom: day(-5) }).expect(204);
+    const a = await account();
+    expect(a.earned).toBe('160.000');
+    expect(a.dailyRate).toBe('60.000');
+    expect(a.byRate.map((r: { dailyRate: string; days: number }) => [r.dailyRate, r.days])).toEqual([['50.000', 2], ['60.000', 1]]);
+  });
+
+  it('keeps what is owed after payments and cancellations', async () => {
+    const paid = (await boss.post(`/payroll/${labourer}/payments`, { date: today, amount: '100' }).expect(201)).body.id;
+    expect(await account()).toMatchObject({ paid: '100.000', owed: '60.000', dueNow: '60.000', state: 'DUE' });
+    await boss.post(`/payroll/${labourer}/payments/${paid}/cancel`, { reason: 'Typed twice' }).expect(204);
+    expect(await account()).toMatchObject({ paid: '0.000', owed: '160.000' });
+    await boss.post(`/payroll/${labourer}/payments/${paid}/cancel`, { reason: 'Again' }).expect(409);
+    await boss.post(`/payroll/${labourer}/payments`, { date: today, amount: '200' }).expect(201);
+    expect(await account()).toMatchObject({ owed: '-40.000', dueNow: '0.000', state: 'ADVANCE' });
+  });
+
+  it('pays a different day rate on each project, over time', async () => {
+    const second = (await boss.post('/projects', { reference: 'PAY-P2', name: 'Second site' }).expect(201)).body.id;
+    await boss.post(`/projects/${second}/employees`, { employeeId: labourer }).expect(204);
+    await boss.put(`/projects/${second}/attendance`, { date: day(-2), entries: [{ employeeId: labourer, status: 'PRESENT', hours: 8, overtimeHours: 0 }] }).expect(204);
+    // Usual rate (60 since five days ago) until the project gets its own.
+    expect((await account()).earned).toBe('220.000');
+    await boss.post(`/payroll/${labourer}/rates`, { dailyRate: '90', effectiveFrom: day(-3), projectId: second }).expect(204);
+    let a = await account();
+    expect(a).toMatchObject({ earned: '250.000', dailyRate: '60.000', projectRates: 1 });
+    expect(a.projects.find((p: { id: string }) => p.id === second)).toMatchObject({ ownRate: true, dailyRate: '90.000', days: 1, earned: '90.000' });
+    // A change of the usual rate leaves the project with its own rate alone.
+    await boss.post(`/payroll/${labourer}/rates`, { dailyRate: '70', effectiveFrom: day(-5) }).expect(204);
+    a = await account();
+    expect(a.earned).toBe('260.000');
+    await boss.delete(`/payroll/${labourer}/rates/${second}`).expect(204);
+    expect((await account()).earned).toBe('240.000');
+    await boss.post(`/payroll/${labourer}/rates`, { dailyRate: '90', effectiveFrom: today, projectId: labourer }).expect(400);
+  });
+
+  it('is closed to people who may not see salaries', async () => {
+    for (const session of [pm, supervisor, worker]) {
+      await session.get('/payroll').expect(403);
+      await session.post(`/payroll/${labourer}/payments`, { date: today, amount: '1' }).expect(403);
+    }
+    await supervisor.get('/material-costs').expect(403);
+    expect((await boss.get('/material-costs').expect(200)).body).toHaveProperty('total');
+    await hr.get('/payroll').expect(200);
+    await hr.put(`/payroll/${labourer}/schedule`, { frequency: 'WEEKLY', payDay: 20 }).expect(400);
+  });
+});

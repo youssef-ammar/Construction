@@ -126,6 +126,8 @@ export class Shell {
     return [
       { path: '/dashboard', group: 'nav.groupWork', label: 'nav.dashboard', icon: 'dashboard', show: true },
       { path: '/my-work', group: 'nav.groupWork', label: 'nav.mywork', icon: 'assignment_ind', show: true },
+      { path: '/payroll', group: 'nav.groupMoney', label: 'nav.payroll', icon: 'payments', show: this.auth.can('employees.manage_salary') },
+      { path: '/materials', group: 'nav.groupMoney', label: 'nav.materials', icon: 'inventory_2', show: this.auth.can('expenses.view') },
       { path: '/projects', group: 'nav.groupDelivery', label: 'nav.projects', icon: 'apartment', show: true },
       { path: '/approvals', group: 'nav.groupWork', label: 'nav.approvals', icon: 'fact_check', show: ['daily_reports.approve', 'projects.approve', 'tasks.approve', 'attendance.approve'].some((p) => me?.permissions.any.includes(p)) },
       { path: '/workforce', group: 'nav.groupPeople', label: 'nav.workforce', icon: 'engineering', show: !!me?.permissions.any.includes('employees.view') },
@@ -139,7 +141,7 @@ export class Shell {
     ].filter((i) => i.show);
   });
   readonly groups = computed(() =>
-    ['nav.groupWork', 'nav.groupDelivery', 'nav.groupPeople', 'nav.groupAdmin']
+    ['nav.groupWork', 'nav.groupMoney', 'nav.groupDelivery', 'nav.groupPeople', 'nav.groupAdmin']
       .map((label) => ({ label, items: this.items().filter((i) => i.group === label) }))
       .filter((g) => g.items.length),
   );

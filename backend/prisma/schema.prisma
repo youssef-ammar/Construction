@@ -122,6 +122,7 @@ model User {
   rel_DailyReport_decidedBy        DailyReport[]      @relation("DailyReport_decidedBy")
   expenses                         Expense[]          @relation("Expense_createdBy")
   clientPayments                   ClientPayment[]    @relation("ClientPayment_createdBy")
+  wagePayments                     WagePayment[]      @relation("WagePayment_createdBy")
 
   @@unique([companyId, id])
   @@index([companyId, status])
@@ -274,6 +275,8 @@ model Project {
   rel_DailyReport_project       DailyReport[]       @relation("DailyReport_project")
   expenses                      Expense[]           @relation("Expense_project")
   clientPayments                ClientPayment[]     @relation("ClientPayment_project")
+
+  employeeRates EmployeeRate[]
 
   @@unique([companyId, reference])
   @@unique([companyId, id])
@@ -612,6 +615,11 @@ model Employee {
   rel_Attendance_employee   Attendance[]           @relation("Attendance_employee")
   rel_LeaveRequest_employee LeaveRequest[]         @relation("LeaveRequest_employee")
   rel_Timesheet_employee    Timesheet[]            @relation("Timesheet_employee")
+  payFrequency              PayFrequency           @default(WEEKLY) @map("pay_frequency")
+  /// Weekly: 1 (Monday) to 7. Monthly: day of the month, 1 to 28.
+  payDay                    Int                    @default(6) @map("pay_day")
+  rates                     EmployeeRate[]
+  wagePayments              WagePayment[]
 
   @@unique([companyId, reference])
   @@unique([userId])
@@ -892,4 +900,46 @@ model ClientPayment {
   @@unique([companyId, id])
   @@index([projectId, date])
   @@map("client_payments")
+}
+
+enum PayFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+/// What a day of work is worth from a given date on.
+model EmployeeRate {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId     String   @map("company_id") @db.Uuid
+  employeeId    String   @map("employee_id") @db.Uuid
+  /// Empty for the usual rate; set for a rate that applies on one project only.
+  projectId     String?  @map("project_id") @db.Uuid
+  project       Project? @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: Cascade)
+  effectiveFrom DateTime @map("effective_from") @db.Date
+  dailyRate     Decimal  @map("daily_rate") @db.Decimal(18, 3)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  employee      Employee @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: Cascade)
+
+  @@unique([employeeId, projectId, effectiveFrom])
+  @@map("employee_rates")
+}
+
+/// Money handed to a worker. Cancelled, never removed.
+model WagePayment {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  employeeId  String    @map("employee_id") @db.Uuid
+  date        DateTime  @db.Date
+  amount      Decimal   @db.Decimal(18, 3)
+  note        String?
+  createdById String    @map("created_by_id") @db.Uuid
+  voidedAt    DateTime? @map("voided_at") @db.Timestamptz(3)
+  voidReason  String?   @map("void_reason")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  employee    Employee  @relation(fields: [companyId, employeeId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  createdBy   User      @relation("WagePayment_createdBy", fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([employeeId, date])
+  @@map("wage_payments")
 }

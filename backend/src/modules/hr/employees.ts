@@ -8,9 +8,9 @@ import { Authenticated, ProjectPermission, RequirePermission } from '../../acces
 import { Attachments, fileUpload, presentFile } from '../../common/attachments';
 import { audit } from '../../common/audit';
 import { Database, Tx } from '../../common/database/database';
-import { optionalDay, toDay } from '../../common/dates';
+import { fromDay, optionalDay, toDay } from '../../common/dates';
 import { badRequest, forbidden, notFound } from '../../common/errors';
-import { fullName, writableProject } from '../../common/lookups';
+import { companyToday, fullName, writableProject } from '../../common/lookups';
 import { Actor, Client, ClientInfo, CurrentActor } from '../../common/request';
 import type { Upload } from '../../common/storage';
 import { Optional } from '../../common/validation';
@@ -149,6 +149,11 @@ export class EmployeesService {
         create: { ...dto, currency, employeeId: id, companyId: actor.companyId },
         update: { ...dto, currency },
       });
+      if (dto.dailyRate && Number(dto.dailyRate) > 0 && (await tx.employeeRate.count({ where: { employeeId: id, projectId: null } }))) {
+        const effectiveFrom = fromDay(await companyToday(tx, actor.companyId));
+        const { count } = await tx.employeeRate.updateMany({ where: { employeeId: id, projectId: null, effectiveFrom }, data: { dailyRate: dto.dailyRate } });
+        if (!count) await tx.employeeRate.create({ data: { companyId: actor.companyId, employeeId: id, effectiveFrom, dailyRate: dto.dailyRate } });
+      }
       // Days worked before a rate was known get their cost now; priced days keep theirs.
       await priceAttendance(tx, { employeeId: id, cost: null });
       // Amounts stay out of the audit log, which more people can read than salaries.

@@ -21,7 +21,7 @@ import { spending, sum, totalsBy } from './totals';
 
 const CATEGORIES = Object.values(ExpenseCategory);
 /** TND has three decimals. Zero is not an entry. */
-const AMOUNT = /^(?!0+(\.0+)?$)\d{1,15}(\.\d{1,3})?$/;
+export const AMOUNT = /^(?!0+(\.0+)?$)\d{1,15}(\.\d{1,3})?$/;
 const present = (_: unknown, value: unknown) => value !== null && value !== '' && value !== undefined;
 
 export class ExpenseDto {
