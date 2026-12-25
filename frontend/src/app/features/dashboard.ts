@@ -5,7 +5,7 @@ import { RouterLink } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../core/auth.service';
 import { LanguageService } from '../core/language.service';
-import { PayOverview, PendingItem, Summary } from '../core/operations';
+import { PayOverview, PendingItem, Summary, Treasury } from '../core/operations';
 import { BarChart } from '../shared/bar-chart';
 import { CountUp } from '../shared/count-up';
 import { Ring } from '../shared/ring';
@@ -47,6 +47,14 @@ import { MoneyPipe } from '../shared/money.pipe';
         <span><small>{{ 'payroll.dueNow' | translate }}</small><b>{{ w.totals.dueNow | money: w.currency }}</b></span>
         <span><small>{{ 'payroll.owedAll' | translate }}</small><b>{{ w.totals.owed | money: w.currency }}</b></span>
         <em>{{ 'payroll.open' | translate }}</em>
+      </a>
+    }
+
+    @if (cash.data()?.shortfall; as short) {
+      <a class="payday due" routerLink="/treasury">
+        <mat-icon aria-hidden="true">account_balance</mat-icon>
+        <span><small>{{ 'treasury.short' | translate }}</small><b>{{ short.amount | money: cash.data()!.currency }}</b></span>
+        <em>{{ 'treasury.open' | translate }}</em>
       </a>
     }
 
@@ -137,6 +145,7 @@ export class DashboardPage {
   private readonly translate = inject(TranslateService);
   private readonly lang = toSignal(this.translate.onLangChange);
   readonly summary = new Fetched<Summary>(() => '/api/v1/dashboard');
+  readonly cash = new Fetched<Treasury>(() => '/api/v1/treasury');
   readonly wages = new Fetched<PayOverview>(() => '/api/v1/payroll');
   readonly auth = inject(AuthService);
   readonly today = new Date();
@@ -167,6 +176,7 @@ export class DashboardPage {
 
   constructor() {
     if (this.auth.can('employees.manage_salary')) void this.wages.load();
+    if (this.auth.can('payments.view')) void this.cash.load();
     void this.summary.load();
   }
 }

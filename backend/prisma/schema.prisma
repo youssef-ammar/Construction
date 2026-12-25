@@ -60,6 +60,9 @@ model Company {
   roles                Role[]
   projects             Project[]
 
+  moneyDues    MoneyDue[]
+  cashBalances CashBalance[]
+
   @@map("companies")
 }
 
@@ -123,6 +126,9 @@ model User {
   expenses                         Expense[]          @relation("Expense_createdBy")
   clientPayments                   ClientPayment[]    @relation("ClientPayment_createdBy")
   wagePayments                     WagePayment[]      @relation("WagePayment_createdBy")
+
+  moneyDues    MoneyDue[]
+  cashBalances CashBalance[]
 
   @@unique([companyId, id])
   @@index([companyId, status])
@@ -942,4 +948,53 @@ model WagePayment {
 
   @@index([employeeId, date])
   @@map("wage_payments")
+}
+
+enum DueDirection {
+  PAY
+  RECEIVE
+}
+
+enum DueKind {
+  TRAITE
+  CHEQUE
+  OTHER
+}
+
+/// Money that must go out, or should come in, on a known date. Cancelled, never removed.
+model MoneyDue {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String       @map("company_id") @db.Uuid
+  direction   DueDirection
+  kind        DueKind
+  party       String
+  number      String?
+  amount      Decimal      @db.Decimal(18, 3)
+  dueDate     DateTime     @map("due_date") @db.Date
+  note        String?
+  settledOn   DateTime?    @map("settled_on") @db.Date
+  settledAt   DateTime?    @map("settled_at") @db.Timestamptz(3)
+  voidedAt    DateTime?    @map("voided_at") @db.Timestamptz(3)
+  voidReason  String?      @map("void_reason")
+  createdById String       @map("created_by_id") @db.Uuid
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy   User         @relation(fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([companyId, dueDate])
+  @@map("money_dues")
+}
+
+model CashBalance {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String   @map("company_id") @db.Uuid
+  date        DateTime @db.Date
+  amount      Decimal  @db.Decimal(18, 3)
+  createdById String   @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  company     Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  createdBy   User     @relation(fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([companyId, createdAt])
+  @@map("cash_balances")
 }

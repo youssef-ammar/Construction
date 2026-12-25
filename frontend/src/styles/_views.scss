@@ -74,3 +74,12 @@ mat-card.sum-line { display: flex; flex-direction: row; flex-wrap: wrap; align-i
 .payday small { display: block; color: var(--ui-muted); font-size: 0.72rem; font-weight: 600; }
 .payday b { font-family: var(--ui-display); font-size: 1.4rem; }
 .payday em { margin-inline-start: auto; font-style: normal; font-weight: 650; color: var(--ui-link); }
+
+/* Cash: the answer first, in one line. */
+.verdict { display: flex; align-items: center; gap: 16px; padding: 18px 24px; border-radius: var(--ui-radius); border: 1px solid var(--ui-border); background: var(--ui-surface); box-shadow: var(--ui-shadow); }
+.verdict.short { background: var(--ui-warn-soft); border-color: transparent; }
+.verdict.short > mat-icon, .verdict.short b { color: var(--ui-warn); }
+.verdict b { display: block; font-family: var(--ui-display); font-size: 1.3rem; }
+.verdict span { color: var(--ui-muted); }
+.row.below { box-shadow: inset 3px 0 var(--ui-warn); padding-inline-start: 10px; }
+.in { color: var(--ui-link); }

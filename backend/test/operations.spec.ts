@@ -480,3 +480,40 @@ describe('payroll', () => {
     await hr.put(`/payroll/${labourer}/schedule`, { frequency: 'WEEKLY', payDay: 20 }).expect(400);
   });
 });
+
+describe('traites and cash', () => {
+  let chief: Session;
+  const day = (n: number) => addDays(today, n);
+  const view = async (days = 30) => (await chief.get(`/treasury?days=${days}`).expect(200)).body;
+
+  beforeAll(async () => {
+    const company = await h.company('cashco');
+    await company.user('chief@cash.test', 'company_owner');
+    chief = await h.login('chief@cash.test');
+  });
+
+  it('says when the money will not be enough, and by how much', async () => {
+    await chief.put('/treasury/balance', { amount: '1000' }).expect(204);
+    await chief.post('/treasury/dues', { direction: 'PAY', kind: 'TRAITE', party: 'Cement Co', amount: '800', dueDate: day(5), months: 2 }).expect(204);
+    await chief.post('/treasury/dues', { direction: 'RECEIVE', kind: 'CHEQUE', party: 'Client', amount: '100', dueDate: day(20) }).expect(204);
+    expect(await view()).toMatchObject({ available: '1000.000', toPay: '800.000', toReceive: '100.000', after: '300.000', shortfall: null });
+    const wide = await view(60);
+    expect(wide).toMatchObject({ toPay: '1600.000', after: '-500.000', shortfall: { amount: '500.000' } });
+  });
+
+  it('moves the money in hand when something is paid, and back when reopened', async () => {
+    const first = (await view()).events.find((e: { due?: { party: string } }) => e.due?.party === 'Cement Co').due.id;
+    await chief.post(`/treasury/dues/${first}/settle`, { date: today }).expect(204);
+    expect(await view()).toMatchObject({ available: '200.000', toPay: '0.000', after: '300.000' });
+    await chief.post(`/treasury/dues/${first}/settle`, { date: today }).expect(409);
+    await chief.post(`/treasury/dues/${first}/reopen`, {}).expect(204);
+    expect((await view()).available).toBe('1000.000');
+    await chief.post(`/treasury/dues/${first}/cancel`, { reason: 'Entered twice' }).expect(204);
+    expect((await view()).toPay).toBe('0.000');
+  });
+
+  it('is kept to those who handle payments, inside their own company', async () => {
+    for (const session of [pm, supervisor, worker, hr]) await session.get('/treasury').expect(403);
+    expect((await boss.get('/treasury').expect(200)).body.events.every((e: { type: string }) => e.type === 'WAGES')).toBe(true);
+  });
+});

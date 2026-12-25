@@ -14,6 +14,7 @@ import { Storage } from './common/storage';
 import { Attachments } from './common/attachments';
 import { MoneyController, MoneyService } from './modules/money/money';
 import { PayrollController, PayrollService } from './modules/payroll/payroll';
+import { TreasuryController, TreasuryService } from './modules/treasury/treasury';
 import { DailyReportsController, DailyReportsService } from './modules/daily-reports/daily-reports';
 import { DashboardController, DashboardService } from './modules/dashboard/dashboard';
 import { EmployeesController, EmployeesService } from './modules/hr/employees';
@@ -61,7 +62,7 @@ export class AppModule {
         }),
       ],
       controllers: [HealthController, AuthController, UsersController, RolesController, CompanyController, ProjectsController, AuditController, PlatformController,
-        PlanningController, TasksController, DailyReportsController, EmployeesController, TimeController, DashboardController, MoneyController, PayrollController],
+        PlanningController, TasksController, DailyReportsController, EmployeesController, TimeController, DashboardController, MoneyController, PayrollController, TreasuryController],
       providers: [
         { provide: CONFIG, useValue: config },
         { provide: APP_GUARD, useClass: ThrottlerGuard },
@@ -69,7 +70,7 @@ export class AppModule {
         { provide: APP_FILTER, useClass: ErrorFilter },
         Database, Mailer, Storage, PasswordLinks,
         AuthService, UsersService, RolesService, CompanyService, ProjectsService, PlatformService,
-        Attachments, PlanningService, TasksService, DailyReportsService, EmployeesService, TimeService, DashboardService, MoneyService, PayrollService,
+        Attachments, PlanningService, TasksService, DailyReportsService, EmployeesService, TimeService, DashboardService, MoneyService, PayrollService, TreasuryService,
       ],
     };
   }

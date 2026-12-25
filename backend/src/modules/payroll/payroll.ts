@@ -34,7 +34,7 @@ export class RateDto {
   @Optional() @IsUUID() projectId?: string;
 }
 
-const INCLUDE = {
+export const INCLUDE = {
   compensations: true,
   rates: { orderBy: { effectiveFrom: 'asc' } },
   assignments: { include: { project: true } },
@@ -51,7 +51,7 @@ const rateOn = (worker: Worker, projectId: string | null, day: string) =>
   [...worker.rates].reverse().find((r) => r.projectId === projectId && toDay(r.effectiveFrom)! <= day)?.dailyRate;
 
 /** Where one worker stands today. Earned comes from priced attendance; paid from wage payments. */
-function account(worker: Worker, today: string) {
+export function account(worker: Worker, today: string) {
   const days = worker.rel_Attendance_employee;
   const earned = sum(days.map((d) => d.cost ?? zero));
   const payments = worker.wagePayments.filter((p) => !p.voidedAt);

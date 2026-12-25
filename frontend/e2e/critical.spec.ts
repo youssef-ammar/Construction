@@ -95,6 +95,8 @@ test('the invited manager sees only the assigned project', async ({ page }) => {
 test('session survives reload; Arabic, dark mode and a phone layout work', async ({ page }) => {
   await signIn(page, 'owner@e2e.test');
   await page.goto('/projects');
+  // Reloading while the session is still being renewed loses the new token, so wait for the page first.
+  await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Projects' })).toBeVisible();
 

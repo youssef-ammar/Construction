@@ -126,3 +126,14 @@ export interface MaterialCosts {
   items: { id: string; date: string; project: string; projectId: string; supplier: string | null; note: string | null; amount: string }[];
   projects: { id: string; name: string }[];
 }
+
+export interface Due {
+  id: string; direction: 'PAY' | 'RECEIVE'; kind: 'TRAITE' | 'CHEQUE' | 'OTHER'; party: string; number: string | null; note: string | null;
+  amount: string; dueDate: string; settledOn: string | null;
+}
+export interface Treasury {
+  currency: string; today: string; until: string; balance: { entered: string; date: string } | null;
+  available: string; toPay: string; wages: string; toReceive: string; after: string; shortfall: { date: string; amount: string } | null;
+  events: { date: string; type: 'WAGES' | 'DUE'; direction: 'PAY' | 'RECEIVE'; amount: string; balanceAfter: string; workers: number; estimated: boolean; overdue: boolean; due: Due | null }[];
+  later: Due[]; done: Due[];
+}

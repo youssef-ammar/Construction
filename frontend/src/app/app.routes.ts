@@ -20,6 +20,7 @@ export const routes: Routes = [
       { path: 'approvals', loadComponent: () => import('./features/dashboard').then((m) => m.ApprovalsPage) },
       { path: 'my-work', loadComponent: () => import('./features/time').then((m) => m.MyWorkPage) },
       { path: 'time', loadComponent: () => import('./features/time').then((m) => m.TimePage) },
+      { path: 'treasury', canActivate: [permission('payments.view')], loadComponent: () => import('./features/treasury').then((m) => m.TreasuryPage) },
       { path: 'payroll', canActivate: [permission('employees.manage_salary')], loadComponent: () => import('./features/payroll').then((m) => m.PayrollPage) },
       { path: 'payroll/:employeeId', canActivate: [permission('employees.manage_salary')], loadComponent: () => import('./features/payroll').then((m) => m.PayrollWorkerPage) },
       { path: 'materials', canActivate: [permission('expenses.view')], loadComponent: () => import('./features/materials').then((m) => m.MaterialsPage) },
