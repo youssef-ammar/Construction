@@ -57,7 +57,7 @@ export class AppModule {
             level: process.env.LOG_LEVEL ?? 'info',
             genReqId: () => randomUUID(),
             // Credentials must never reach the logs.
-            redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+            redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-erp-proxy-secret"]', 'res.headers["set-cookie"]'],
           },
         }),
       ],

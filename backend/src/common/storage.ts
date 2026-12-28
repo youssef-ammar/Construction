@@ -1,4 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
+import { AwsClient } from 'aws4fetch';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
@@ -32,13 +33,18 @@ export interface Upload {
   originalname: string;
 }
 
-/** Local-disk driver. Object storage replaces this class when document management is built. */
+/** Files go to an S3-compatible bucket when one is configured, otherwise to local disk. */
 @Injectable()
 export class Storage {
   private readonly root: string;
+  private readonly s3: { client: AwsClient; base: string } | null;
 
   constructor(@Inject(CONFIG) config: Config) {
     this.root = resolve(config.storageDir);
+    this.s3 = config.s3 && {
+      client: new AwsClient({ accessKeyId: config.s3.keyId, secretAccessKey: config.s3.secret, region: config.s3.region, service: 's3', retries: 2 }),
+      base: `${config.s3.endpoint.replace(/\/+$/, '')}/${config.s3.bucket}`,
+    };
   }
 
   /** The type is taken from the file's bytes, never from the client-supplied name or MIME type. */
@@ -47,9 +53,7 @@ export class Storage {
     if (!file || !type) throw badRequest('INVALID_IMAGE', 'Upload a PNG, JPEG or WEBP image');
     if (file.buffer.length > MAX_IMAGE_BYTES) throw badRequest('FILE_TOO_LARGE', 'The image exceeds 2 MB');
     const key = `${companyId}/${randomUUID()}.${type.ext}`;
-    const path = this.path(key);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, file.buffer);
+    await this.write(key, file.buffer);
     return key;
   }
 
@@ -58,8 +62,7 @@ export class Storage {
     if (!file || !type) throw badRequest('INVALID_FILE', 'Upload an image, PDF, DOCX, XLSX or MP4 file');
     if (file.buffer.length > MAX_FILE_BYTES) throw badRequest('FILE_TOO_LARGE', 'The file exceeds 25 MB');
     const key = `${companyId}/${randomUUID()}.${type.ext}`;
-    await mkdir(dirname(this.path(key)), { recursive: true });
-    await writeFile(this.path(key), file.buffer);
+    await this.write(key, file.buffer);
     // Multer reads names as latin1; restore UTF-8 and drop anything path-like.
     const name = Buffer.from(file.originalname, 'latin1').toString('utf8').replace(/[\\/\x00-\x1f]/g, '_').slice(-150);
     return { key, mime: type.mime, size: file.buffer.length, name };
@@ -68,6 +71,12 @@ export class Storage {
   async read(key: string | null): Promise<{ data: Buffer; mime: string }> {
     if (!key) throw notFound();
     const mime = FILE_TYPES.find((t) => key.endsWith(`.${t.ext}`))?.mime ?? 'application/octet-stream';
+    if (this.s3) {
+      const res = await this.s3.client.fetch(this.url(key));
+      if (res.status === 404) throw notFound();
+      if (!res.ok) throw new Error(`Object storage read failed with status ${res.status}`);
+      return { data: Buffer.from(await res.arrayBuffer()), mime };
+    }
     try {
       return { data: await readFile(this.path(key)), mime };
     } catch {
@@ -76,7 +85,24 @@ export class Storage {
   }
 
   async remove(key: string | null): Promise<void> {
-    if (key) await unlink(this.path(key)).catch(() => undefined);
+    if (!key) return;
+    if (this.s3) await this.s3.client.fetch(this.url(key), { method: 'DELETE' }).catch(() => undefined);
+    else await unlink(this.path(key)).catch(() => undefined);
+  }
+
+  private async write(key: string, data: Buffer): Promise<void> {
+    if (this.s3) {
+      const res = await this.s3.client.fetch(this.url(key), { method: 'PUT', body: new Uint8Array(data) });
+      if (!res.ok) throw new Error(`Object storage write failed with status ${res.status}`);
+      return;
+    }
+    const path = this.path(key);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, data);
+  }
+
+  private url(key: string): string {
+    return `${this.s3!.base}/${key.split('/').map(encodeURIComponent).join('/')}`;
   }
 
   private path(key: string): string {

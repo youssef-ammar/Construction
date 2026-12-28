@@ -13,9 +13,11 @@ export async function applyGrants(ownerUrl: string, appUrl: string): Promise<voi
   const db = new PrismaClient({ datasourceUrl: ownerUrl });
   try {
     const exists = await db.$queryRaw<unknown[]>`SELECT 1 FROM pg_roles WHERE rolname = ${role}`;
-    const verb = exists.length ? 'ALTER' : 'CREATE';
     for (const sql of [
-      `${verb} ROLE ${role} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD ${literal}`,
+      // Managed PostgreSQL gives no superuser, and only a superuser may name SUPERUSER in ALTER ROLE.
+      exists.length
+        ? `ALTER ROLE ${role} LOGIN PASSWORD ${literal}`
+        : `CREATE ROLE ${role} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD ${literal}`,
       `GRANT USAGE ON SCHEMA public TO ${role}`,
       `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO ${role}`,
       `REVOKE UPDATE, DELETE ON audit_logs, security_events FROM ${role}`,
@@ -25,6 +27,8 @@ export async function applyGrants(ownerUrl: string, appUrl: string): Promise<voi
     ]) {
       await db.$executeRawUnsafe(sql);
     }
+    const unsafe = await db.$queryRaw<unknown[]>`SELECT 1 FROM pg_roles WHERE rolname = ${role} AND (rolsuper OR rolbypassrls)`;
+    if (unsafe.length) throw new Error(`Role ${role} can bypass row-level security`);
   } finally {
     await db.$disconnect();
   }
