@@ -36,6 +36,7 @@ import { ProjectsService } from './modules/projects/projects.service';
 import { RolesController, RolesService } from './modules/roles/roles';
 import { UsersController } from './modules/users/users.controller';
 import { UsersService } from './modules/users/users.service';
+import { CategoriesController, CategoriesService } from './modules/money/categories';
 
 @Controller('health')
 class HealthController {
@@ -66,7 +67,7 @@ export class AppModule {
         }),
       ],
       controllers: [HealthController, AuthController, UsersController, RolesController, CompanyController, ProjectsController, AuditController, PlatformController,
-        PlanningController, TasksController, DailyReportsController, EmployeesController, TimeController, DashboardController, MoneyController, CompanyMoneyController, PayrollController, TreasuryController, WorksController, OverviewController, SuppliersController],
+        PlanningController, TasksController, DailyReportsController, EmployeesController, TimeController, DashboardController, MoneyController, CompanyMoneyController, PayrollController, TreasuryController, WorksController, OverviewController, SuppliersController, CategoriesController],
       providers: [
         { provide: CONFIG, useValue: config },
         { provide: APP_GUARD, useClass: ThrottlerGuard },
@@ -74,7 +75,7 @@ export class AppModule {
         { provide: APP_FILTER, useClass: ErrorFilter },
         Database, Mailer, Storage, PasswordLinks,
         AuthService, OwnCompanies, UsersService, RolesService, CompanyService, ProjectsService, PlatformService,
-        Attachments, PlanningService, TasksService, DailyReportsService, EmployeesService, TimeService, DashboardService, MoneyService, PayrollService, TreasuryService, WorksService, OverviewService, SuppliersService,
+        Attachments, PlanningService, TasksService, DailyReportsService, EmployeesService, TimeService, DashboardService, MoneyService, PayrollService, TreasuryService, WorksService, OverviewService, SuppliersService, CategoriesService,
       ],
     };
   }

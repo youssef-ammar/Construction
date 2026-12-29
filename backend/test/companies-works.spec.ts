@@ -232,3 +232,30 @@ describe('fixed charges of the company', () => {
     await supervisor.get('/finance/charges').expect(403);
   });
 });
+
+describe('categories the company adds itself', () => {
+  // The other company's owner: earlier tests change the first owner's password.
+  const own = async () => (await rival.get('/expense-categories').expect(200)).body.items;
+  const spend = (body: object) => rival.post('/finance/expenses', { date: today, category: 'OTHER', ...body });
+  let tips: string;
+
+  it('adds a category once and shows what was spent on it', async () => {
+    tips = (await rival.post('/expense-categories', { name: 'Tips' }).expect(201)).body.id;
+    await rival.post('/expense-categories', { name: 'tips' }).expect(409);
+    await spend({ amount: '12.500', customCategoryId: tips }).expect(201);
+    await spend({ amount: '7', customCategoryId: tips, date: addDays(today, -40) }).expect(201);
+    expect(await own()).toEqual([{ id: tips, name: 'Tips', archived: false, month: '12.500', total: '19.500' }]);
+    expect((await rival.get('/finance/expenses').expect(200)).body.items.some((e: { categoryName: string }) => e.categoryName === 'Tips')).toBe(true);
+  });
+
+  it('keeps the history of a removed category and hides it from new expenses', async () => {
+    await rival.delete(`/expense-categories/${tips}`).expect(204);
+    expect(await own()).toMatchObject([{ archived: true, total: '19.500' }]);
+    await spend({ amount: '1', customCategoryId: tips }).expect(400);
+  });
+
+  it('is closed to people without expenses and to other companies', async () => {
+    await supervisor.get('/expense-categories').expect(403);
+    await spend({ amount: '1', customCategoryId: '00000000-0000-4000-8000-000000000000' }).expect(400);
+  });
+});

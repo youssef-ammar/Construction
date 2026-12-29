@@ -113,6 +113,8 @@ export interface Works { currency: string; contractValue: string; contract: Work
 interface Settled { paid: string; outstanding: string; status: 'UNPAID' | 'PARTIAL' | 'PAID' }
 interface Entry { id: string; date: string; amount: string; note: string | null; by: string; voided: boolean; voidReason: string | null; attachments: FileRef[] }
 export interface Expense extends Entry, Settled {
+  customCategoryId: string | null;
+  categoryName: string | null;
   category: string; phaseId: string | null; phase: string | null; payee: string | null; supplierId: string | null; service: string | null; number: string | null; dueDate: string | null;
 }
 export interface Invoice extends Entry, Settled { party: string; number: string | null; dueDate: string | null }
@@ -179,3 +181,6 @@ export interface SupplierDetail extends Supplier, Worked {
 
 export interface RecurringCharge { id: string; name: string; amount: string; category: string; firstDate: string; note: string | null }
 export interface RecurringCharges { currency: string; total: string; items: RecurringCharge[] }
+
+export interface ExpenseCategoryTotal { id: string; name: string; archived: boolean; month: string; total: string }
+export interface ExpenseCategories { currency: string; items: ExpenseCategoryTotal[] }

@@ -1,12 +1,12 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../core/auth.service';
-import { CompanyMoney, EXPENSE_CATEGORIES, Expense, INCOME_CATEGORIES, Invoice, MoneySummary, PAYMENT_METHODS, Payment } from '../core/operations';
+import { CompanyMoney, EXPENSE_CATEGORIES, Expense, INCOME_CATEGORIES, Invoice, MoneySummary, PAYMENT_METHODS, Payment, ExpenseCategories, ExpenseCategoryTotal } from '../core/operations';
 import { NotifyService } from '../core/notify.service';
 import { supplierField } from '../shared/supplier-picker';
 import { BarChart } from '../shared/bar-chart';
@@ -17,6 +17,7 @@ import { MoneyPipe } from '../shared/money.pipe';
 import { PagedList } from '../shared/paged-list';
 import { Ring } from '../shared/ring';
 import { Charges } from './charges';
+import { Categories, categoryForm } from './categories';
 
 export const req = [Validators.required];
 /** Up to three decimals (millimes). A comma works as the decimal mark. */
@@ -33,7 +34,7 @@ export const methodField = (): Field => ({ name: 'method', label: 'money.method'
 /** The money of one project or, without `projectId`, of the company outside any project. */
 @Component({
   selector: 'app-money',
-  imports: [...UI, RouterLink, MoneyPipe, BarChart, DataTable, Paged, Ring, Charges],
+  imports: [...UI, RouterLink, MoneyPipe, BarChart, DataTable, Paged, Ring, Charges, Categories],
   template: `
     @if (projectId()) {
       <app-state [loading]="summary.loading() && !summary.data()" [error]="summary.error()" (retry)="summary.load()" />
@@ -102,7 +103,10 @@ export const methodField = (): Field => ({ name: 'method', label: 'money.method'
       }
     }
 
-    @if (!projectId()) { <app-charges (changed)="refresh()" /> }
+    @if (!projectId()) {
+      <app-categories #own (changed)="refresh()" />
+      <app-charges (changed)="refresh()" />
+    }
 
     <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
       <h2 class="section m-0">{{ (projectId() ? 'money.expenses' : 'money.generalExpenses') | translate }}</h2>
@@ -156,6 +160,7 @@ export class MoneyView implements OnInit {
   private readonly download = downloader();
   private readonly lang = toSignal(this.translate.onLangChange);
   private readonly uploadTarget = signal('');
+  private readonly categories = viewChild<Categories>('own');
   readonly summary = new Fetched<MoneySummary>(() => `${this.url()}/money`);
   readonly company = new Fetched<CompanyMoney>(() => `${this.url()}/summary`);
   readonly expenses = new PagedList<Expense>(() => `${this.url()}/expenses`);
@@ -224,7 +229,7 @@ export class MoneyView implements OnInit {
   readonly expenseColumns: Column<Expense>[] = [
     { label: 'common.date', value: (e) => e.date },
     { label: 'money.payee', value: (e) => [e.payee, e.number].filter(Boolean).join(' · ') || null },
-    { label: 'money.category', value: (e) => [this.word(`expenseCategory.${e.category}`), e.service, e.phase].filter(Boolean).join(' · ') },
+    { label: 'money.category', value: (e) => [e.categoryName ?? this.word(`expenseCategory.${e.category}`), e.service, e.phase].filter(Boolean).join(' · ') },
     { label: 'money.amount', value: (e) => this.show(e.amount) },
     { label: 'money.outstanding', value: (e) => (e.voided ? '' : this.show(e.outstanding)) },
     { label: 'money.status', value: (e) => this.state(e), badge: (e) => (e.voided ? 'CANCELLED' : TONE[e.status]) },
@@ -286,8 +291,11 @@ export class MoneyView implements OnInit {
   async expense(e: Expense | null, kind: string = e?.category ?? 'OTHER'): Promise<void> {
     const listed = kind === 'MATERIALS' || kind === 'SUBCONTRACTOR';
     let who: Field | null = null;
+    let own: ExpenseCategoryTotal[] = [];
     try {
       if (listed) who = await this.supplier(kind, e?.supplierId);
+      else own = (await firstValueFrom(this.http.get<ExpenseCategories>('/api/v1/expense-categories'))).items
+        .filter((c) => !c.archived || c.id === e?.customCategoryId);
     } catch (error) {
       this.notify.error(error);
       return;
@@ -304,8 +312,7 @@ export class MoneyView implements OnInit {
         ...(who ? [who] : []),
         { name: 'amount', label: 'money.amount', value: e?.amount, validators: amount },
         { name: 'date', label: 'common.date', type: 'date', value: e?.date ?? today(), validators: req },
-        ...(who ? [] : [{ name: 'category', label: 'money.category', type: 'select' as const, value: kind, validators: req,
-          options: EXPENSE_CATEGORIES.filter((c) => c === e?.category || !['MATERIALS', 'SUBCONTRACTOR', 'LABOUR'].includes(c)).map((c) => ({ value: c, labelKey: `expenseCategory.${c}` })) }]),
+        ...(who ? [] : [this.categoryField(e, kind, own)]),
         ...(this.projectId() ? [{ name: 'phaseId', label: 'tasks.phase', type: 'select' as const, value: e?.phaseId ?? '',
           options: [{ value: '', labelKey: 'common.none' }, ...phases.map((p) => ({ value: p.id, label: p.name }))] }] : []),
         ...paying,
@@ -317,6 +324,10 @@ export class MoneyView implements OnInit {
       save: (v) => {
         const { paidNow, paidPart, ...rest } = { category: kind, ...normalised(v) } as Record<string, unknown>;
         const part = paidPart ? decimal(paidPart) : '';
+        // One of the company's own categories travels as `own:<id>`.
+        const chosen = String(rest['category']);
+        rest['customCategoryId'] = chosen.startsWith('own:') ? chosen.slice(4) : null;
+        if (chosen.startsWith('own:')) rest['category'] = 'OTHER';
         const paidAmount = part || (paidNow === 'FULL' ? (rest['amount'] as string) : undefined);
         // The service comes from the list, unless this expense had its own.
         const service = e?.service && rest['supplierId'] === e.supplierId ? e.service : undefined;
@@ -324,7 +335,27 @@ export class MoneyView implements OnInit {
         return firstValueFrom(e ? this.http.patch(`${this.url()}/expenses/${e.id}`, body) : this.http.post(`${this.url()}/expenses`, body));
       },
     });
-    if (saved) this.refresh();
+    if (saved) {
+      this.refresh();
+      void this.categories()?.list.load();
+    }
+  }
+
+  private categoryField(e: Expense | null, kind: string, own: ExpenseCategoryTotal[]): Field {
+    const builtIn = EXPENSE_CATEGORIES.filter((c) => c === e?.category || !['MATERIALS', 'SUBCONTRACTOR', 'LABOUR'].includes(c));
+    return {
+      name: 'category', label: 'money.category', type: 'select', validators: req,
+      value: e?.customCategoryId ? `own:${e.customCategoryId}` : kind,
+      options: [...own.map((c) => ({ value: `own:${c.id}`, label: c.name })), ...builtIn.map((c) => ({ value: c, labelKey: `expenseCategory.${c}` }))],
+      add: {
+        label: 'categories.add',
+        run: async () => {
+          let added: { value: string; label: string } | null = null;
+          await this.form(categoryForm(this.http, null, (c) => (added = { value: `own:${c.id}`, label: c.name })));
+          return added;
+        },
+      },
+    };
   }
 
   async invoice(i: Invoice | null): Promise<void> {

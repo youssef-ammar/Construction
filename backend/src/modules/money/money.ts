@@ -19,6 +19,7 @@ import { supplierFor } from '../suppliers/suppliers';
 import { companyCash, paidOf, projectCash, statusOf } from './ledger';
 import { postCharges } from './recurring';
 import { spending, sum, totalsBy } from './totals';
+import { categoryFor } from './categories';
 
 const CATEGORIES = Object.values(ExpenseCategory);
 const INCOME = Object.values(IncomeCategory);
@@ -31,6 +32,8 @@ export class ExpenseDto {
   @IsDateString() date: string;
   @Matches(AMOUNT) amount: string;
   @IsIn(CATEGORIES) category: ExpenseCategory;
+  /** One of the company's own categories; the expense is then of the kind OTHER. */
+  @ValidateIf(present) @IsUUID() customCategoryId?: string | null;
   @ValidateIf(present) @IsUUID() phaseId?: string | null;
   @Optional() @Transform(trim) @IsString() @MaxLength(150) payee?: string;
   /** From the list of suppliers; the name and service then come from there. */
@@ -87,7 +90,7 @@ export class ExpenseQuery extends PageQuery {
 /** A project's records, or with `null` the company's own, which belong to no project. */
 type Scope = string | null;
 
-const EXPENSE = { phase: true, createdBy: true, attachments: true, payments: true } satisfies Prisma.ExpenseInclude;
+const EXPENSE = { customCategory: true, phase: true, createdBy: true, attachments: true, payments: true } satisfies Prisma.ExpenseInclude;
 const INVOICE = { createdBy: true, attachments: true, payments: true } satisfies Prisma.ClientInvoiceInclude;
 const PAYMENT = { createdBy: true, attachments: true, expense: true, invoice: true, workItem: true } satisfies Prisma.PaymentInclude;
 
@@ -97,7 +100,7 @@ const settlement = (amount: Prisma.Decimal, payments: { amount: Prisma.Decimal; 
   return { paid: money(paid), outstanding: money(Prisma.Decimal.max(0, amount.minus(paid))), status: statusOf(amount, paid) };
 };
 const presentExpense = (e: Prisma.ExpenseGetPayload<{ include: typeof EXPENSE }>) => ({
-  id: e.id, date: toDay(e.date), amount: money(e.amount), category: e.category, phaseId: e.phaseId, phase: e.phase?.name ?? null,
+  id: e.id, date: toDay(e.date), amount: money(e.amount), category: e.category, customCategoryId: e.customCategoryId, categoryName: e.customCategory?.name ?? null, phaseId: e.phaseId, phase: e.phase?.name ?? null,
   payee: e.payee, supplierId: e.supplierId, service: e.service, number: e.number, dueDate: toDay(e.dueDate), note: e.note, by: fullName(e.createdBy), voided: !!e.voidedAt, voidReason: e.voidReason,
   ...settlement(e.amount, e.payments), attachments: e.attachments.map(presentFile),
 });
@@ -232,8 +235,11 @@ export class MoneyService {
       }
       const amount = new Prisma.Decimal(dto.amount);
       const supplier = dto.supplierId ? await supplierFor(tx, dto.supplierId, dto.category) : null;
+      const current = id ? (await tx.expense.findFirst({ where: { id, projectId: scope } }))?.customCategoryId : null;
+      const own = dto.customCategoryId ? await categoryFor(tx, dto.customCategoryId, current) : null;
+      if (own && dto.category !== 'OTHER') throw badRequest('INVALID_REFERENCE', 'Your own categories are of the kind OTHER');
       const data = {
-        date: fromDay(dto.date), amount, category: dto.category, phaseId: dto.phaseId || null, supplierId: supplier?.id ?? null,
+        date: fromDay(dto.date), amount, customCategoryId: own?.id ?? null, category: dto.category, phaseId: dto.phaseId || null, supplierId: supplier?.id ?? null,
         payee: supplier?.name ?? dto.payee ?? null, service: dto.service || supplier?.service || null,
         number: dto.number || null, dueDate: dto.dueDate ? fromDay(dto.dueDate) : null, note: dto.note ?? null,
       };
