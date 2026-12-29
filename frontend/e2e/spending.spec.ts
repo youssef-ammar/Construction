@@ -142,6 +142,7 @@ test('the owner sees where the money goes', async ({ page }) => {
 
   await nav('Company money');
   await expect(tile('Money paid out')).toHaveText(/4,000\.000/);
+  await page.getByRole('tab', { name: 'Expenses' }).click();
   await page.getByRole('button', { name: 'Add expense' }).click();
   await page.getByRole('menuitem', { name: 'Other expense' }).click();
   await dialog.getByLabel('Amount', { exact: true }).fill('900');
