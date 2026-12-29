@@ -176,3 +176,6 @@ export interface SupplierDetail extends Supplier, Worked {
     amount: string; outstanding: string; status: 'UNPAID' | 'PARTIAL' | 'PAID';
   }[];
 }
+
+export interface RecurringCharge { id: string; name: string; amount: string; category: string; firstDate: string; note: string | null }
+export interface RecurringCharges { currency: string; total: string; items: RecurringCharge[] }

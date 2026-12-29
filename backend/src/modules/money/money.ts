@@ -17,6 +17,7 @@ import { Optional } from '../../common/validation';
 import { trim } from '../auth/dto';
 import { supplierFor } from '../suppliers/suppliers';
 import { companyCash, paidOf, projectCash, statusOf } from './ledger';
+import { postCharges } from './recurring';
 import { spending, sum, totalsBy } from './totals';
 
 const CATEGORIES = Object.values(ExpenseCategory);
@@ -68,6 +69,16 @@ export class PaymentDto {
 }
 export class VoidDto {
   @Transform(trim) @IsString() @Length(2, 500) reason: string;
+}
+export class ChargeDto {
+  @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(150) name: string;
+  @Matches(AMOUNT) amount: string;
+  @IsIn(CATEGORIES) category: ExpenseCategory;
+  @Optional() @IsString() @MaxLength(1000) note?: string;
+}
+export class NewChargeDto extends ChargeDto {
+  /** When it is first due; the day of the month is taken from it. */
+  @IsDateString() firstDate: string;
 }
 export class ExpenseQuery extends PageQuery {
   @Optional() @IsIn(CATEGORIES) category?: ExpenseCategory;
@@ -130,8 +141,62 @@ export class MoneyService {
     });
   }
 
+  charges(actor: Actor) {
+    return this.db.tenant(actor.companyId, async (tx) => {
+      const { currency } = await tx.company.findUniqueOrThrow({ where: { id: actor.companyId } });
+      const rows = await tx.recurringExpense.findMany({ where: { stoppedAt: null }, orderBy: { name: 'asc' } });
+      return {
+        currency, total: money(sum(rows.map((r) => r.amount))),
+        items: rows.map((r) => ({ id: r.id, name: r.name, amount: money(r.amount), category: r.category, firstDate: toDay(r.firstDate)!, note: r.note })),
+      };
+    });
+  }
+
+  addCharge(actor: Actor, dto: NewChargeDto, client: Client) {
+    return this.db.tenant(actor.companyId, async (tx) => {
+      // A year back at most: a typo must not fill the books with old months.
+      if (dto.firstDate.slice(0, 10) < addDays(await companyToday(tx, actor.companyId), -366)) throw badRequest('TOO_OLD', 'The first date is more than a year ago');
+      const row = await tx.recurringExpense.create({
+        data: {
+          companyId: actor.companyId, createdById: actor.id, name: dto.name, amount: dto.amount, category: dto.category,
+          firstDate: fromDay(dto.firstDate), note: dto.note || null,
+        },
+      });
+      await audit(tx, actor, client, { action: 'charges.create', entityType: 'recurring_expense', entityId: row.id, after: dto });
+      await postCharges(tx, actor.companyId);
+      return { id: row.id };
+    });
+  }
+
+  /** A change counts from the next month to be created; what is already in the expenses stays. */
+  updateCharge(actor: Actor, id: string, dto: ChargeDto, client: Client) {
+    return this.db.tenant(actor.companyId, async (tx) => {
+      await postCharges(tx, actor.companyId);
+      const before = await this.charge(tx, id);
+      await tx.recurringExpense.update({ where: { id }, data: { name: dto.name, amount: dto.amount, category: dto.category, note: dto.note || null } });
+      await audit(tx, actor, client, { action: 'charges.update', entityType: 'recurring_expense', entityId: id, before: { name: before.name, amount: money(before.amount) }, after: dto });
+      return { id };
+    });
+  }
+
+  async stopCharge(actor: Actor, id: string, client: Client): Promise<void> {
+    await this.db.tenant(actor.companyId, async (tx) => {
+      await postCharges(tx, actor.companyId);
+      await this.charge(tx, id);
+      await tx.recurringExpense.update({ where: { id }, data: { stoppedAt: new Date() } });
+      await audit(tx, actor, client, { action: 'charges.stop', entityType: 'recurring_expense', entityId: id });
+    });
+  }
+
+  private async charge(tx: Tx, id: string) {
+    const row = await tx.recurringExpense.findFirst({ where: { id, stoppedAt: null } });
+    if (!row) throw notFound();
+    return row;
+  }
+
   companySummary(actor: Actor) {
     return this.db.tenant(actor.companyId, async (tx) => {
+      await postCharges(tx, actor.companyId);
       const { currency } = await tx.company.findUniqueOrThrow({ where: { id: actor.companyId } });
       const c = await companyCash(tx, currency);
       return {
@@ -153,6 +218,7 @@ export class MoneyService {
     const contains = q.search ? { contains: q.search, mode: 'insensitive' as const } : undefined;
     const where: Prisma.ExpenseWhereInput = { projectId: scope, category: q.category, ...(contains && { OR: [{ payee: contains }, { service: contains }, { note: contains }, { number: contains }] }) };
     return this.db.tenant(actor.companyId, async (tx) => {
+      if (!scope) await postCharges(tx, actor.companyId);
       const rows = await tx.expense.findMany({ where, include: EXPENSE, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], ...paging(q) });
       return { items: rows.map(presentExpense), total: await tx.expense.count({ where }), page: q.page, pageSize: q.pageSize };
     });
@@ -474,6 +540,24 @@ export class CompanyMoneyController {
 
   @RequirePermission('payments.view') @Get('summary')
   summary(@CurrentActor() a: Actor) { return this.money.companySummary(a); }
+
+  @RequirePermission('expenses.view') @Get('charges')
+  charges(@CurrentActor() a: Actor) { return this.money.charges(a); }
+
+  @RequirePermission('expenses.create') @Post('charges')
+  createCharge(@CurrentActor() a: Actor, @Body() dto: NewChargeDto, @ClientInfo() c: Client) {
+    return this.money.addCharge(a, dto, c);
+  }
+
+  @RequirePermission('expenses.update') @Patch('charges/:itemId')
+  updateCharge(@CurrentActor() a: Actor, @Param('itemId', ParseUUIDPipe) id: string, @Body() dto: ChargeDto, @ClientInfo() c: Client) {
+    return this.money.updateCharge(a, id, dto, c);
+  }
+
+  @RequirePermission('expenses.delete') @Post('charges/:itemId/stop') @HttpCode(204)
+  stopCharge(@CurrentActor() a: Actor, @Param('itemId', ParseUUIDPipe) id: string, @ClientInfo() c: Client) {
+    return this.money.stopCharge(a, id, c);
+  }
 
   @RequirePermission('expenses.view') @Get('expenses')
   listExpenses(@CurrentActor() a: Actor, @Query() q: ExpenseQuery) {

@@ -63,6 +63,7 @@ model Company {
   moneyDues    MoneyDue[]
   cashBalances CashBalance[]
   suppliers    Supplier[]
+  recurringExpenses RecurringExpense[]
 
   @@map("companies")
 }
@@ -126,6 +127,7 @@ model User {
   rel_DailyReport_author           DailyReport[]      @relation("DailyReport_author")
   rel_DailyReport_decidedBy        DailyReport[]      @relation("DailyReport_decidedBy")
   expenses                         Expense[]          @relation("Expense_createdBy")
+  recurringExpenses RecurringExpense[] @relation("RecurringExpense_createdBy")
   clientPayments                   ClientPayment[]    @relation("ClientPayment_createdBy")
   wagePayments                     WagePayment[]      @relation("WagePayment_createdBy")
 
@@ -888,6 +890,27 @@ enum ExpenseCategory {
   OTHER
 }
 
+/// A fixed charge of the company: entered once, it becomes an expense to pay every month.
+model RecurringExpense {
+  id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String          @map("company_id") @db.Uuid
+  name        String
+  amount      Decimal         @db.Decimal(18, 3)
+  category    ExpenseCategory
+  /// The first time it is due; later months fall on the same day, or the last one of a shorter month.
+  firstDate   DateTime        @map("first_date") @db.Date
+  note        String?
+  createdById String          @map("created_by_id") @db.Uuid
+  stoppedAt   DateTime?       @map("stopped_at") @db.Timestamptz(3)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  company     Company         @relation(fields: [companyId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  createdBy   User            @relation("RecurringExpense_createdBy", fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  expenses    Expense[]
+
+  @@unique([companyId, id])
+  @@map("recurring_expenses")
+}
+
 model Expense {
   id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   companyId   String          @map("company_id") @db.Uuid
@@ -918,7 +941,13 @@ model Expense {
   payments Payment[]  @relation("Payment_expense")
   dues     MoneyDue[] @relation("MoneyDue_expense")
 
+  /// Set on the expense a fixed charge created for one month.
+  recurringId    String?           @map("recurring_id") @db.Uuid
+  recurringMonth DateTime?         @map("recurring_month") @db.Date
+  recurring      RecurringExpense? @relation(fields: [companyId, recurringId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+
   @@unique([companyId, id])
+  @@unique([recurringId, recurringMonth])
   @@index([projectId, date])
   @@index([supplierId])
   @@map("expenses")

@@ -199,3 +199,36 @@ describe('one person with several companies', () => {
     await expect(h.owner.user.create({ data: { companyId: rivalCompany, email: EMAIL, firstName: 'X', lastName: 'Y', passwordHash: admin.passwordHash } })).rejects.toMatchObject({ code: 'P2002' });
   });
 });
+
+describe('fixed charges of the company', () => {
+  // The other company's owner: earlier tests change the first owner's password.
+  const listed = async () => (await rival.get('/finance/expenses').expect(200)).body;
+  const back = addDays(today, -40);
+  let id: string;
+
+  it('creates an expense to pay for every month since the first date, once', async () => {
+    id = (await rival.post('/finance/charges', { name: 'Office rent', amount: '800', category: 'OTHER', firstDate: back }).expect(201)).body.id;
+    const first = await listed();
+    expect(first.total).toBe(2);
+    expect(first.items[0]).toMatchObject({ payee: 'Office rent', amount: '800.000', paid: '0.000', outstanding: '800.000' });
+    await rival.get('/finance/summary').expect(200);
+    expect((await listed()).total).toBe(2);
+  });
+
+  it('does not bring back a cancelled month, and keeps past months when changed or stopped', async () => {
+    const item = (await listed()).items[0].id;
+    await rival.post(`/finance/expenses/${item}/cancel`, { reason: 'not this month' }).expect(204);
+    await rival.patch(`/finance/charges/${id}`, { name: 'Office rent', amount: '900', category: 'OTHER' }).expect(200);
+    const after = await listed();
+    expect(after.total).toBe(2);
+    expect(after.items.map((e: { amount: string }) => e.amount)).toEqual(['800.000', '800.000']);
+    await rival.post(`/finance/charges/${id}/stop`).expect(204);
+    expect((await rival.get('/finance/charges').expect(200)).body.items).toEqual([]);
+    expect((await listed()).total).toBe(2);
+  });
+
+  it('refuses a first date long past and keeps companies apart', async () => {
+    await rival.post('/finance/charges', { name: 'Old', amount: '1', category: 'OTHER', firstDate: addDays(today, -400) }).expect(400);
+    await supervisor.get('/finance/charges').expect(403);
+  });
+});
