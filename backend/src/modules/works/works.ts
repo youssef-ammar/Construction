@@ -1,14 +1,14 @@
 import { Body, Controller, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { PaymentMethod, Prisma } from '@prisma/client';
+import { Prisma, WorkStatus } from '@prisma/client';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsDateString, IsIn, IsNotEmpty, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
 import { ProjectPermission } from '../../access/decorators';
 import { audit } from '../../common/audit';
 import { Database, Tx } from '../../common/database/database';
-import { addDays, fromDay, toDay } from '../../common/dates';
-import { badRequest, conflict, forbidden, notFound } from '../../common/errors';
-import { companyToday, fullName, writableProject } from '../../common/lookups';
+import { fromDay, toDay } from '../../common/dates';
+import { badRequest, conflict, notFound } from '../../common/errors';
+import { fullName, writableProject } from '../../common/lookups';
 import { Actor, Client, ClientInfo, CurrentActor } from '../../common/request';
 import { Optional } from '../../common/validation';
 import { trim } from '../auth/dto';
@@ -17,8 +17,7 @@ import { AMOUNT, VoidDto } from '../money/money';
 import { sum } from '../money/totals';
 import { Cases, addCases, casesOf } from './cases';
 
-const STATUSES = ['executedPaid', 'executedUnpaid', 'notExecuted', 'advance'] as const;
-const METHODS = Object.values(PaymentMethod);
+const STATUSES = Object.values(WorkStatus);
 const present = (_: unknown, value: unknown) => value !== null && value !== '' && value !== undefined;
 
 export class WorkDto {
@@ -40,12 +39,8 @@ export class ProgressDto {
   @Matches(/^\d{1,15}(\.\d{1,3})?$/) executed: string;
 }
 
-/** One status for the whole of a piece of work, chosen by hand. */
 export class StatusDto {
-  @IsIn(STATUSES) status: (typeof STATUSES)[number];
-  /** Of the payment of what is still owed, when the status says it is paid. */
-  @IsDateString() date: string;
-  @ValidateIf(present) @IsIn(METHODS) method?: PaymentMethod;
+  @IsIn(STATUSES) status: WorkStatus;
 }
 
 const INCLUDE = { payments: true, createdBy: true } satisfies Prisma.WorkItemInclude;
@@ -59,7 +54,7 @@ const view = (w: WorkRow) => ({
   id: w.id, supplement: w.supplement, name: w.name, date: toDay(w.date)!, quantity: w.quantity?.toString() ?? null, unit: w.unit, price: money(w.price),
   executed: w.executed.toString(), percent: w.executed.times(100).dividedBy(w.quantity ?? 100).toDecimalPlaces(1).toNumber(),
   note: w.note, by: fullName(w.createdBy), voided: !!w.voidedAt, voidReason: w.voidReason,
-  outstanding: money(w.amount.minus(paidOf(w.payments))), ...split(casesOf(w, paidOf(w.payments))),
+  outstanding: money(w.amount.minus(paidOf(w.payments))), status: w.status, ...split(casesOf(w)),
 });
 
 @Injectable()
@@ -71,7 +66,7 @@ export class WorksService {
       const project = await tx.project.findUniqueOrThrow({ where: { id: projectId } });
       const rows = await tx.workItem.findMany({ where: { projectId }, include: INCLUDE, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] });
       const live = rows.filter((w) => !w.voidedAt);
-      const totals = (works: WorkRow[]) => split(addCases(works.map((w) => casesOf(w, paidOf(w.payments)))));
+      const totals = (works: WorkRow[]) => split(addCases(works.map(casesOf)));
       const loose = await tx.payment.findMany({ where: { projectId, direction: 'IN', workItemId: null, voidedAt: null } });
       return {
         currency: project.currency, contractValue: money(project.contractValue),
@@ -115,29 +110,12 @@ export class WorksService {
     });
   }
 
-  /** Sets what is done to all or nothing, and records what is still owed as received when the status says paid. */
-  async status(actor: Actor, projectId: string, id: string, dto: StatusDto, client: Client): Promise<void> {
+  /** A choice of the user: it records no payment and leaves the progress as it is. */
+  async status(actor: Actor, projectId: string, id: string, { status }: StatusDto, client: Client): Promise<void> {
     await this.db.tenant(actor.companyId, async (tx) => {
       const work = await this.live(tx, projectId, id);
-      const done = dto.status === 'executedPaid' || dto.status === 'executedUnpaid';
-      const paid = dto.status === 'executedPaid' || dto.status === 'advance';
-      // Money received stays received: its payments are cancelled first, deliberately.
-      if (!paid && work.payments.some((p) => !p.voidedAt)) throw conflict('HAS_PAYMENTS', 'Cancel the payments of this work first');
-      const owed = work.amount.minus(paidOf(work.payments));
-      if (paid && owed.gt(0)) {
-        if (!actor.access.can('payments.create', projectId)) throw forbidden();
-        if (dto.date.slice(0, 10) > addDays(await companyToday(tx, actor.companyId), 1)) throw badRequest('FUTURE_DATE', 'The date is in the future');
-        const payment = await tx.payment.create({
-          data: {
-            companyId: actor.companyId, projectId, workItemId: id, createdById: actor.id,
-            direction: 'IN', category: 'CLIENT', date: fromDay(dto.date), amount: owed, method: dto.method || null,
-          },
-        });
-        await audit(tx, actor, client, { action: 'payments.create', entityType: 'payment', entityId: payment.id, after: { workItemId: id, amount: money(owed), date: dto.date } });
-      }
-      const executed = done ? work.quantity ?? new Prisma.Decimal(100) : new Prisma.Decimal(0);
-      await tx.workItem.update({ where: { id }, data: { executed } });
-      await audit(tx, actor, client, { action: 'works.status', entityType: 'work_item', entityId: id, before: { executed: work.executed }, after: { status: dto.status, executed } });
+      await tx.workItem.update({ where: { id }, data: { status } });
+      await audit(tx, actor, client, { action: 'works.status', entityType: 'work_item', entityId: id, before: { status: work.status }, after: { status } });
     });
   }
 

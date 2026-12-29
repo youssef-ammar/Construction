@@ -105,6 +105,7 @@ export interface CompanyMoney { currency: string; received: string; paidOut: str
 }
 export interface WorkCases { total: string; executedPaid: string; executedUnpaid: string; notExecuted: string; advance: string }
 export interface Work extends WorkCases {
+  status: 'executedPaid' | 'executedUnpaid' | 'notExecuted' | 'advance';
   id: string; supplement: boolean; name: string; date: string; quantity: string | null; unit: string | null; price: string; executed: string; percent: number;
   note: string | null; by: string; voided: boolean; voidReason: string | null; outstanding: string;
 }

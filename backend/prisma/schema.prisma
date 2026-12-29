@@ -1132,6 +1132,14 @@ model Payment {
 }
 
 /// Work sold to the client: a line of the contract, or a supplement agreed outside it.
+/// Chosen by hand for the whole of a work.
+enum WorkStatus {
+  executedPaid
+  executedUnpaid
+  notExecuted
+  advance
+}
+
 model WorkItem {
   id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   companyId   String    @map("company_id") @db.Uuid
@@ -1147,6 +1155,7 @@ model WorkItem {
   amount      Decimal   @db.Decimal(18, 3)
   /// How much of `quantity` is done; a percentage when the price is fixed.
   executed    Decimal   @default(0) @db.Decimal(18, 3)
+  status      WorkStatus @default(notExecuted)
   note        String?
   createdById String    @map("created_by_id") @db.Uuid
   voidedAt    DateTime? @map("voided_at") @db.Timestamptz(3)

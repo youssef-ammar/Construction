@@ -45,14 +45,28 @@ describe('contract work and supplements', () => {
     expect(await works()).toMatchObject({ contract: { total: '25250.000', notExecuted: '25250.000' }, supplements: { total: '0.000' }, contractValue: '25250.000' });
   });
 
-  it('splits it into done and paid, done and unpaid, not done', async () => {
+  const choose = (id: string, status: string) => boss.post(`/projects/${project}/works/${id}/status`, { status });
+
+  it('counts each work under the status chosen for it, not done until then', async () => {
+    expect((await works()).items[0]).toMatchObject({ status: 'notExecuted', notExecuted: '20000.000' });
+    await choose(foundations, 'executedUnpaid').expect(204);
+    await choose(tiling, 'executedPaid').expect(204);
+    const { items, all } = await works();
+    expect(items[0]).toMatchObject({ status: 'executedUnpaid', executedUnpaid: '20000.000', notExecuted: '0.000' });
+    expect(all).toEqual({ total: '25250.000', executedPaid: '5250.000', executedUnpaid: '20000.000', notExecuted: '0.000', advance: '0.000' });
+    // Choosing a status records no money and leaves the progress alone.
+    expect(items[1]).toMatchObject({ executed: '0', outstanding: '5250.000' });
+    await choose(tiling, 'notExecuted').expect(204);
+    await choose(tiling, 'done').expect(400);
+  });
+
+  it('keeps progress and payments apart from the status', async () => {
     await boss.post(`/projects/${project}/works/${foundations}/progress`, { executed: '60' }).expect(204);
     await boss.post(`/projects/${project}/works/${tiling}/progress`, { executed: '40' }).expect(204);
     await boss.post(`/projects/${project}/payments`, { date: today, amount: '5000', workItemId: foundations, method: 'CHEQUE' }).expect(201);
-    const { items, all } = await works();
-    expect(items[0]).toMatchObject({ executedPaid: '5000.000', executedUnpaid: '7000.000', notExecuted: '8000.000', advance: '0.000', percent: 60 });
-    expect(items[1]).toMatchObject({ executedUnpaid: '1400.000', notExecuted: '3850.000', percent: 26.7 });
-    expect(all).toEqual({ total: '25250.000', executedPaid: '5000.000', executedUnpaid: '8400.000', notExecuted: '11850.000', advance: '0.000' });
+    const { items } = await works();
+    expect(items[0]).toMatchObject({ status: 'executedUnpaid', executedUnpaid: '20000.000', percent: 60, outstanding: '15000.000' });
+    expect(items[1]).toMatchObject({ status: 'notExecuted', percent: 26.7 });
   });
 
   it('takes supplements at any time, apart from the contract', async () => {
@@ -60,9 +74,10 @@ describe('contract work and supplements', () => {
     expect(await works()).toMatchObject({ contract: { total: '25250.000' }, supplements: { total: '3000.000' }, all: { total: '28250.000' } });
   });
 
-  it('keeps money paid ahead of the work apart', async () => {
+  it('has a status for work paid before it is done', async () => {
     await boss.post(`/projects/${project}/payments`, { date: today, amount: '1000', workItemId: wall }).expect(201);
-    expect((await works()).supplements).toMatchObject({ executedPaid: '0.000', executedUnpaid: '0.000', notExecuted: '2000.000', advance: '1000.000' });
+    await choose(wall, 'advance').expect(204);
+    expect((await works()).supplements).toMatchObject({ notExecuted: '0.000', advance: '3000.000' });
   });
 
   it('refuses figures that contradict each other', async () => {
@@ -81,7 +96,7 @@ describe('contract work and supplements', () => {
     const id = await add({ name: 'Paint', quantity: '200', price: '10' });
     await boss.post(`/projects/${project}/works/${id}/progress`, { executed: '150' }).expect(204);
     await boss.patch(`/projects/${project}/works/${id}`, { name: 'Paint', date: today, price: '2000' }).expect(200);
-    expect((await works()).items.find((i: { id: string }) => i.id === id)).toMatchObject({ quantity: null, executed: '0', notExecuted: '2000.000' });
+    expect((await works()).items.find((i: { id: string }) => i.id === id)).toMatchObject({ quantity: null, executed: '0', status: 'notExecuted', notExecuted: '2000.000' });
     await boss.post(`/projects/${project}/works/${id}/cancel`, { reason: 'not wanted' }).expect(204);
     expect((await works()).all.total).toBe('28250.000');
   });
@@ -90,6 +105,7 @@ describe('contract work and supplements', () => {
     await pm.get(`/projects/${project}/works`).expect(200);
     await pm.post(`/projects/${project}/works/${tiling}/progress`, { executed: '50' }).expect(204);
     await supervisor.get(`/projects/${project}/works`).expect(403);
+    await supervisor.post(`/projects/${project}/works/${tiling}/status`, { status: 'executedPaid' }).expect(403);
     await supervisor.post(`/projects/${project}/works/${tiling}/progress`, { executed: '60' }).expect(403);
     await rival.get(`/projects/${project}/works`).expect(404);
     const theirs = (await rival.post('/projects', { reference: 'R-1', name: 'Theirs' }).expect(201)).body.id;
@@ -103,17 +119,17 @@ describe('money by source', () => {
     await boss.post('/finance/expenses', { date: today, amount: '900', category: 'OTHER', paidAmount: '900' }).expect(201);
     await boss.post('/finance/payments', { date: today, amount: '700', category: 'FINANCING' }).expect(201);
     const f = await finance();
-    // Foundations 5000, wall 1000, tiling 3000 of which 1750 is done.
-    expect(f.projects).toEqual([expect.objectContaining({ name: 'Villa', received: '9000.000', toReceive: '7000.000', notExecuted: '12250.000', paidOut: '1500.000', toPay: '2500.000', balance: '7500.000' })]);
-    expect(f).toMatchObject({ received: '9700.000', paidOut: '2400.000', balance: '7300.000', toReceive: '7000.000', toPay: '2500.000', wageAdvances: '0.000',
+    // Foundations are done and unpaid with 5000 of 20000 received; tiling is not done.
+    expect(f.projects).toEqual([expect.objectContaining({ name: 'Villa', received: '9000.000', toReceive: '15000.000', notExecuted: '5250.000', paidOut: '1500.000', toPay: '2500.000', balance: '7500.000' })]);
+    expect(f).toMatchObject({ received: '9700.000', paidOut: '2400.000', balance: '7300.000', toReceive: '15000.000', toPay: '2500.000', wageAdvances: '0.000',
       other: { received: '700.000', paidOut: '900.000' } });
-    expect((await boss.get(`/projects/${project}/money`).expect(200)).body).toMatchObject({ received: '9000.000', toReceive: '7000.000' });
+    expect((await boss.get(`/projects/${project}/money`).expect(200)).body).toMatchObject({ received: '9000.000', toReceive: '15000.000' });
   });
 
   it('lets money received without naming a work pay for work that is done', async () => {
     await boss.post(`/projects/${project}/payments`, { date: today, amount: '2000' }).expect(201);
     expect(await works()).toMatchObject({ unassigned: '2000.000' });
-    expect((await finance()).toReceive).toBe('5000.000');
+    expect((await finance()).toReceive).toBe('13000.000');
   });
 });
 
@@ -181,42 +197,5 @@ describe('one person with several companies', () => {
   it('still refuses a second login with the same email', async () => {
     const admin = await h.owner.user.findFirstOrThrow({ where: { companyId: rivalCompany } });
     await expect(h.owner.user.create({ data: { companyId: rivalCompany, email: EMAIL, firstName: 'X', lastName: 'Y', passwordHash: admin.passwordHash } })).rejects.toMatchObject({ code: 'P2002' });
-  });
-});
-
-describe('one status for a whole piece of work', () => {
-  let at: string, id: string;
-  const set = (status: string) => rival.post(`${at}/${id}/status`, { status, date: today });
-  const item = async () => (await rival.get(at).expect(200)).body.items[0];
-
-  beforeAll(async () => {
-    // The other company's owner: earlier tests change the first owner's password.
-    const other = (await rival.post('/projects', { reference: 'W-2', name: 'Annex' }).expect(201)).body.id;
-    at = `/projects/${other}/works`;
-    id = (await rival.post(at, { name: 'Roof', date: today, supplement: false, quantity: '40', price: '50' }).expect(201)).body.id;
-  });
-
-  it('marks it done or not done while nothing was paid', async () => {
-    await set('executedUnpaid').expect(204);
-    expect(await item()).toMatchObject({ executed: '40', executedUnpaid: '2000.000' });
-    await set('notExecuted').expect(204);
-    expect(await item()).toMatchObject({ executed: '0', notExecuted: '2000.000' });
-  });
-
-  it('records what is still owed when it is paid, once', async () => {
-    await set('advance').expect(204);
-    expect(await item()).toMatchObject({ advance: '2000.000', outstanding: '0.000' });
-    await set('executedPaid').expect(204);
-    expect(await item()).toMatchObject({ executedPaid: '2000.000', outstanding: '0.000' });
-  });
-
-  it('does not forget money received', async () => {
-    await set('executedUnpaid').expect(409);
-    await set('notExecuted').expect(409);
-    expect(await item()).toMatchObject({ executedPaid: '2000.000' });
-  });
-
-  it('refuses a status that does not exist', async () => {
-    await set('done').expect(400);
   });
 });

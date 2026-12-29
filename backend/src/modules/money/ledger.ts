@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 import type { Tx } from '../../common/database/database';
-import { Cases, addCases, casesOf } from '../works/cases';
+import { addCases, casesOf } from '../works/cases';
 import { sum } from './totals';
 
 /**
@@ -72,13 +72,14 @@ export async function worksByProject(tx: Tx) {
     tx.workItem.findMany({ where: { voidedAt: null }, include: { payments: true } }),
     tx.payment.findMany({ where: { projectId: { not: null }, direction: 'IN', workItemId: null, voidedAt: null } }),
   ]);
-  const projects = new Map<string, Cases[]>();
-  for (const w of works) projects.set(w.projectId, [...(projects.get(w.projectId) ?? []), casesOf(w, paidOf(w.payments))]);
+  const projects = new Map<string, typeof works>();
+  for (const w of works) projects.set(w.projectId, [...(projects.get(w.projectId) ?? []), w]);
   return new Map([...projects].map(([id, list]) => {
-    const cases = addCases(list);
+    // Still to receive: what was not yet paid of the works marked as done and unpaid.
+    const owed = sum(list.filter((w) => w.status === 'executedUnpaid').map((w) => Prisma.Decimal.max(zero, w.amount.minus(paidOf(w.payments)))));
     // Money received without naming a work still pays for work that is done.
     const unassigned = sum(loose.filter((p) => p.projectId === id).map((p) => p.amount));
-    return [id, { notExecuted: cases.notExecuted, toReceive: Prisma.Decimal.max(zero, cases.executedUnpaid.minus(unassigned)) }] as const;
+    return [id, { notExecuted: addCases(list.map(casesOf)).notExecuted, toReceive: Prisma.Decimal.max(zero, owed.minus(unassigned)) }] as const;
   }));
 }
 
