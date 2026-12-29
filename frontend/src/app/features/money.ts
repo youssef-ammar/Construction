@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, computed, inject, input, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -34,7 +35,7 @@ export const methodField = (): Field => ({ name: 'method', label: 'money.method'
 /** The money of one project or, without `projectId`, of the company outside any project. */
 @Component({
   selector: 'app-money',
-  imports: [...UI, RouterLink, MoneyPipe, BarChart, DataTable, Paged, Ring, Charges, Categories],
+  imports: [...UI, NgTemplateOutlet, RouterLink, MoneyPipe, BarChart, DataTable, Paged, Ring, Charges, Categories],
   template: `
     @if (projectId()) {
       <app-state [loading]="summary.loading() && !summary.data()" [error]="summary.error()" (retry)="summary.load()" />
@@ -53,34 +54,57 @@ export const methodField = (): Field => ({ name: 'method', label: 'money.method'
     } @else {
       <app-state [loading]="company.loading() && !company.data()" [error]="company.error()" (retry)="company.load()" />
     }
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
-      @for (t of tiles(); track t.label) {
-        <div class="tile" [attr.data-status]="t.tone"><span class="icon-tile"><mat-icon>{{ t.icon }}</mat-icon></span><span class="muted">{{ t.label | translate }}</span>
-          <b [class.error-text]="t.value.startsWith('-')">{{ t.value | money: currency() }}</b></div>
-      }
-    </div>
-
-    @if (!projectId() && company.data(); as c) {
-      <div class="mb-3 mt-8"><h2 class="section m-0">{{ 'sources.title' | translate }}</h2></div>
-      <mat-card appearance="outlined">
-        <div class="table-scroll">
-          <table class="data sources">
-            <thead>
-              <tr><th rowspan="2" scope="col">{{ 'sources.source' | translate }}</th><th colspan="3" scope="colgroup">{{ 'money.in' | translate }}</th><th colspan="2" scope="colgroup">{{ 'money.out' | translate }}</th><th rowspan="2" scope="col">{{ 'sources.balance' | translate }}</th></tr>
-              <tr>@for (h of ['sources.received', 'money.toReceive', 'works.notExecuted', 'sources.paid', 'money.toPay']; track h) { <th scope="col">{{ h | translate }}</th> }</tr>
-            </thead>
-            <tbody>
-              @for (s of sources(); track s.key) {
-                <tr>
-                  <td>@if (s.link) { <a [routerLink]="s.link">{{ s.name }}</a> } @else { {{ s.label! | translate }} }</td>
-                  @for (v of s.values; track $index) { <td>{{ v === null ? '—' : (v | money: c.currency) }}</td> }
-                  <td class="font-semibold" [class.error-text]="s.balance.startsWith('-')">{{ s.balance | money: c.currency }}</td>
-                </tr>
+    @if (projectId()) {
+      <ng-container [ngTemplateOutlet]="totals" />
+    } @else {
+      <!-- One list at a time: stacked, each new line of one pushed the others further down. -->
+      <mat-tab-group preserveContent mat-stretch-tabs="false">
+        <mat-tab [label]="'moneyTabs.summary' | translate">
+          <div class="pt-4">
+            <ng-container [ngTemplateOutlet]="totals" />
+            @if (company.data(); as c) {
+              <div class="mb-3 mt-8"><h2 class="section m-0">{{ 'sources.title' | translate }}</h2></div>
+              <mat-card appearance="outlined">
+                <div class="table-scroll">
+                  <table class="data sources">
+                    <thead>
+                      <tr><th rowspan="2" scope="col">{{ 'sources.source' | translate }}</th><th colspan="3" scope="colgroup">{{ 'money.in' | translate }}</th><th colspan="2" scope="colgroup">{{ 'money.out' | translate }}</th><th rowspan="2" scope="col">{{ 'sources.balance' | translate }}</th></tr>
+                      <tr>@for (h of ['sources.received', 'money.toReceive', 'works.notExecuted', 'sources.paid', 'money.toPay']; track h) { <th scope="col">{{ h | translate }}</th> }</tr>
+                    </thead>
+                    <tbody>
+                      @for (s of sources(); track s.key) {
+                        <tr>
+                          <td>@if (s.link) { <a [routerLink]="s.link">{{ s.name }}</a> } @else { {{ s.label! | translate }} }</td>
+                          @for (v of s.values; track $index) { <td>{{ v === null ? '—' : (v | money: c.currency) }}</td> }
+                          <td class="font-semibold" [class.error-text]="s.balance.startsWith('-')">{{ s.balance | money: c.currency }}</td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                </div>
+              </mat-card>
+            }
+          </div>
+        </mat-tab>
+        <mat-tab [label]="'moneyTabs.expenses' | translate">
+          <div class="pt-4">
+            <div class="chips" role="group" [attr.aria-label]="'moneyTabs.expenses' | translate">
+              @for (v of expenseViews; track v) {
+                <button type="button" [class.on]="view() === v" [attr.aria-pressed]="view() === v" (click)="view.set(v)">{{ 'moneyTabs.' + v | translate }}</button>
               }
-            </tbody>
-          </table>
-        </div>
-      </mat-card>
+            </div>
+            <div [hidden]="view() !== 'list'"><ng-container [ngTemplateOutlet]="expenseList" /></div>
+            <div [hidden]="view() !== 'charges'"><app-charges (changed)="refresh()" /></div>
+            <div [hidden]="view() !== 'categories'"><app-categories #own (changed)="refresh()" /></div>
+          </div>
+        </mat-tab>
+        @if (can('invoices.view')) {
+          <mat-tab [label]="'moneyTabs.invoices' | translate"><div class="pt-4"><ng-container [ngTemplateOutlet]="invoiceList" /></div></mat-tab>
+        }
+        @if (can('payments.view')) {
+          <mat-tab [label]="'moneyTabs.payments' | translate"><div class="pt-4"><ng-container [ngTemplateOutlet]="paymentList" /></div></mat-tab>
+        }
+      </mat-tab-group>
     }
 
     @if (projectId() && summary.data(); as m) {
@@ -103,53 +127,65 @@ export const methodField = (): Field => ({ name: 'method', label: 'money.method'
       }
     }
 
-    @if (!projectId()) {
-      <app-categories #own (changed)="refresh()" />
-      <app-charges (changed)="refresh()" />
+    @if (projectId()) {
+      <ng-container [ngTemplateOutlet]="expenseList" />
+      @if (can('invoices.view')) { <ng-container [ngTemplateOutlet]="invoiceList" /> }
+      @if (can('payments.view')) { <ng-container [ngTemplateOutlet]="paymentList" /> }
     }
-
-    <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
-      <h2 class="section m-0">{{ (projectId() ? 'money.expenses' : 'money.generalExpenses') | translate }}</h2>
-      @if (can('expenses.create')) {
-        <button mat-flat-button type="button" [matMenuTriggerFor]="kinds"><mat-icon>add</mat-icon>{{ 'money.addExpense' | translate }}</button>
-        <mat-menu #kinds="matMenu">
-          <button mat-menu-item type="button" (click)="expense(null, 'MATERIALS')"><mat-icon>local_shipping</mat-icon>{{ 'expenseKind.MATERIALS' | translate }}</button>
-          <button mat-menu-item type="button" (click)="expense(null, 'SUBCONTRACTOR')"><mat-icon>handyman</mat-icon>{{ 'expenseKind.SUBCONTRACTOR' | translate }}</button>
-          @if (projectId() ? can('attendance.view') : can('employees.manage_salary')) {
-            <a mat-menu-item [routerLink]="projectId() ? ['/projects', projectId(), 'attendance'] : ['/payroll']"><mat-icon>engineering</mat-icon>{{ 'expenseKind.EMPLOYEES' | translate }}</a>
-          }
-          <button mat-menu-item type="button" (click)="expense(null, 'OTHER')"><mat-icon>more_horiz</mat-icon>{{ 'expenseKind.OTHER' | translate }}</button>
-        </mat-menu>
-      }
-    </div>
-    <div class="chips mb-3" role="group" [attr.aria-label]="'money.category' | translate">
-      @for (k of kindFilters; track k) {
-        <button type="button" [class.on]="kind() === k" [attr.aria-pressed]="kind() === k" (click)="showKind(k)">{{ (k ? 'expenseKind.' + k : 'common.all') | translate }}</button>
-      }
-    </div>
-    <app-paged [list]="expenses"><app-table [rows]="expenses.items()" [columns]="expenseColumns" [actions]="expenseActions" /></app-paged>
     <input #file type="file" accept="image/*,.pdf" hidden (change)="upload(file)" />
 
-    @if (can('invoices.view')) {
+
+    <ng-template #totals>
+      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+        @for (t of tiles(); track t.label) {
+          <div class="tile" [attr.data-status]="t.tone"><span class="icon-tile"><mat-icon>{{ t.icon }}</mat-icon></span><span class="muted">{{ t.label | translate }}</span>
+            <b [class.error-text]="t.value.startsWith('-')">{{ t.value | money: currency() }}</b></div>
+        }
+      </div>
+    </ng-template>
+    <ng-template #expenseList>
+      <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="section m-0">{{ (projectId() ? 'money.expenses' : 'money.generalExpenses') | translate }}</h2>
+        @if (can('expenses.create')) {
+          <button mat-flat-button type="button" [matMenuTriggerFor]="kinds"><mat-icon>add</mat-icon>{{ 'money.addExpense' | translate }}</button>
+          <mat-menu #kinds="matMenu">
+            <button mat-menu-item type="button" (click)="expense(null, 'MATERIALS')"><mat-icon>local_shipping</mat-icon>{{ 'expenseKind.MATERIALS' | translate }}</button>
+            <button mat-menu-item type="button" (click)="expense(null, 'SUBCONTRACTOR')"><mat-icon>handyman</mat-icon>{{ 'expenseKind.SUBCONTRACTOR' | translate }}</button>
+            @if (projectId() ? can('attendance.view') : can('employees.manage_salary')) {
+              <a mat-menu-item [routerLink]="projectId() ? ['/projects', projectId(), 'attendance'] : ['/payroll']"><mat-icon>engineering</mat-icon>{{ 'expenseKind.EMPLOYEES' | translate }}</a>
+            }
+            <button mat-menu-item type="button" (click)="expense(null, 'OTHER')"><mat-icon>more_horiz</mat-icon>{{ 'expenseKind.OTHER' | translate }}</button>
+          </mat-menu>
+        }
+      </div>
+      <div class="chips mb-3" role="group" [attr.aria-label]="'money.category' | translate">
+        @for (k of kindFilters; track k) {
+          <button type="button" [class.on]="kind() === k" [attr.aria-pressed]="kind() === k" (click)="showKind(k)">{{ (k ? 'expenseKind.' + k : 'common.all') | translate }}</button>
+        }
+      </div>
+      <app-paged [list]="expenses"><app-table [rows]="expenses.items()" [columns]="expenseColumns" [actions]="expenseActions" /></app-paged>
+    </ng-template>
+    <ng-template #invoiceList>
       <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
         <h2 class="section m-0">{{ 'money.invoices' | translate }}</h2>
         @if (can('invoices.create')) { <button mat-stroked-button type="button" (click)="invoice(null)"><mat-icon>add</mat-icon>{{ 'money.addInvoice' | translate }}</button> }
       </div>
       <app-paged [list]="invoices"><app-table [rows]="invoices.items()" [columns]="invoiceColumns" [actions]="invoiceActions" /></app-paged>
-    }
-
-    @if (can('payments.view')) {
+    </ng-template>
+    <ng-template #paymentList>
       <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
         <h2 class="section m-0">{{ 'money.ledger' | translate }}</h2>
         @if (can('payments.create')) { <button mat-stroked-button type="button" (click)="receive()"><mat-icon>add</mat-icon>{{ 'money.addPayment' | translate }}</button> }
       </div>
       <app-paged [list]="payments" [searchable]="false"><app-table [rows]="payments.items()" [columns]="paymentColumns" [actions]="paymentActions" /></app-paged>
-    }`,
+    </ng-template>`,
 })
 export class MoneyView implements OnInit {
   readonly projectId = input<string>();
   readonly kindFilters = ['', 'MATERIALS', 'SUBCONTRACTOR'] as const;
   readonly kind = signal<string>('');
+  readonly expenseViews = ['list', 'charges', 'categories'] as const;
+  readonly view = signal<(typeof this.expenseViews)[number]>('list');
   private readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly translate = inject(TranslateService);
