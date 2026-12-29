@@ -7,6 +7,8 @@ import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { CompanyMoney, EXPENSE_CATEGORIES, Expense, INCOME_CATEGORIES, Invoice, MoneySummary, PAYMENT_METHODS, Payment } from '../core/operations';
+import { NotifyService } from '../core/notify.service';
+import { supplierField } from '../shared/supplier-picker';
 import { BarChart } from '../shared/bar-chart';
 import { Column, DataTable, Fetched, Paged, RowAction, actor, downloader } from '../shared/data';
 import { Field, formOpener } from '../shared/form-dialog';
@@ -145,6 +147,8 @@ export class MoneyView implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly translate = inject(TranslateService);
   private readonly form = formOpener();
+  private readonly supplier = supplierField();
+  private readonly notify = inject(NotifyService);
   private readonly act = actor();
   private readonly download = downloader();
   private readonly lang = toSignal(this.translate.onLangChange);
@@ -277,7 +281,14 @@ export class MoneyView implements OnInit {
 
   /** A new expense starts from who is paid; workers are paid from their hours, not here. */
   async expense(e: Expense | null, kind: string = e?.category ?? 'OTHER'): Promise<void> {
-    const named = kind === 'MATERIALS' || kind === 'SUBCONTRACTOR';
+    const listed = kind === 'MATERIALS' || kind === 'SUBCONTRACTOR';
+    let who: Field | null = null;
+    try {
+      if (listed) who = await this.supplier(kind, e?.supplierId);
+    } catch (error) {
+      this.notify.error(error);
+      return;
+    }
     const phases = this.summary.data()?.phases ?? [];
     const paying: Field[] = e ? [] : [
       { name: 'paidNow', label: 'money.paidNow', type: 'select', value: 'FULL', options: [{ value: 'FULL', labelKey: 'money.paidFull' }, { value: 'NONE', labelKey: 'money.paidNone' }] },
@@ -287,16 +298,15 @@ export class MoneyView implements OnInit {
     const saved = await this.form({
       title: e ? 'common.edit' : `expenseKind.${kind}`,
       fields: [
-        ...(!e && named ? [{ name: 'payee', label: `expenseParty.${kind}`, validators: req, wide: true }] : []),
-        ...(kind === 'SUBCONTRACTOR' ? [{ name: 'service', label: 'money.service', value: e?.service, validators: e ? [] : req, wide: true }] : []),
+        ...(who ? [who] : []),
         { name: 'amount', label: 'money.amount', value: e?.amount, validators: amount },
         { name: 'date', label: 'common.date', type: 'date', value: e?.date ?? today(), validators: req },
-        ...(!e && named ? [] : [{ name: 'category', label: 'money.category', type: 'select' as const, value: kind, validators: req,
-          options: EXPENSE_CATEGORIES.filter((c) => e || !['MATERIALS', 'SUBCONTRACTOR', 'LABOUR'].includes(c)).map((c) => ({ value: c, labelKey: `expenseCategory.${c}` })) }]),
+        ...(who ? [] : [{ name: 'category', label: 'money.category', type: 'select' as const, value: kind, validators: req,
+          options: EXPENSE_CATEGORIES.filter((c) => c === e?.category || !['MATERIALS', 'SUBCONTRACTOR', 'LABOUR'].includes(c)).map((c) => ({ value: c, labelKey: `expenseCategory.${c}` })) }]),
         ...(this.projectId() ? [{ name: 'phaseId', label: 'tasks.phase', type: 'select' as const, value: e?.phaseId ?? '',
           options: [{ value: '', labelKey: 'common.none' }, ...phases.map((p) => ({ value: p.id, label: p.name }))] }] : []),
         ...paying,
-        ...(!e && named ? [] : [{ name: 'payee', label: 'money.payee', value: e?.payee, wide: true }]),
+        ...(who ? [] : [{ name: 'payee', label: 'money.payee', value: e?.payee, wide: true }]),
         { name: 'number', label: 'money.invoiceNumber', value: e?.number },
         { name: 'dueDate', label: 'money.dueDate', type: 'date', value: e?.dueDate },
         { name: 'note', label: 'common.note', type: 'textarea', value: e?.note, wide: true },
@@ -305,7 +315,9 @@ export class MoneyView implements OnInit {
         const { paidNow, paidPart, ...rest } = { category: kind, ...normalised(v) } as Record<string, unknown>;
         const part = paidPart ? decimal(paidPart) : '';
         const paidAmount = part || (paidNow === 'FULL' ? (rest['amount'] as string) : undefined);
-        const body = e ? rest : { ...rest, paidAmount };
+        // The service comes from the list, unless this expense had its own.
+        const service = e?.service && rest['supplierId'] === e.supplierId ? e.service : undefined;
+        const body = e ? { ...rest, service } : { ...rest, paidAmount };
         return firstValueFrom(e ? this.http.patch(`${this.url()}/expenses/${e.id}`, body) : this.http.post(`${this.url()}/expenses`, body));
       },
     });

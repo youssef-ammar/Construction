@@ -112,7 +112,7 @@ export interface Works { currency: string; contractValue: string; contract: Work
 interface Settled { paid: string; outstanding: string; status: 'UNPAID' | 'PARTIAL' | 'PAID' }
 interface Entry { id: string; date: string; amount: string; note: string | null; by: string; voided: boolean; voidReason: string | null; attachments: FileRef[] }
 export interface Expense extends Entry, Settled {
-  category: string; phaseId: string | null; phase: string | null; payee: string | null; service: string | null; number: string | null; dueDate: string | null;
+  category: string; phaseId: string | null; phase: string | null; payee: string | null; supplierId: string | null; service: string | null; number: string | null; dueDate: string | null;
 }
 export interface Invoice extends Entry, Settled { party: string; number: string | null; dueDate: string | null }
 export interface Payment extends Entry {
@@ -161,4 +161,17 @@ export interface Overview {
   in: { total: string; projects: { id: string; name: string; total: string }[]; other: string };
   out: { total: string; kinds: { kind: 'SUPPLIERS' | 'SUBCONTRACTORS' | 'EMPLOYEES' | 'OTHER'; total: string }[] };
   urgent: Urgent[]; more: number;
+}
+
+export type SupplierKind = 'MATERIALS' | 'SUBCONTRACTOR';
+export interface Supplier { id: string; kind: SupplierKind; name: string; service: string | null; phone: string | null; note: string | null; archived: boolean }
+interface Worked { count: number; total: string; paid: string; outstanding: string }
+export interface Suppliers { currency: string; items: (Supplier & Worked)[] }
+export interface SupplierDetail extends Supplier, Worked {
+  currency: string;
+  projects: { id: string | null; name: string | null; total: string }[];
+  expenses: {
+    id: string; date: string; projectId: string | null; project: string | null; service: string | null; number: string | null; note: string | null;
+    amount: string; outstanding: string; status: 'UNPAID' | 'PARTIAL' | 'PAID';
+  }[];
 }

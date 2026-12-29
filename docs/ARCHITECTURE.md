@@ -191,6 +191,11 @@ follow the person. Only platform administrators can add a company to themselves.
 is always as of today: a coming shortfall, wages due, late bills, work done but unpaid, then what is due within a week.
 Pay is entered and shown by the hour; it is stored as a rate for a day of eight hours.
 
+### 9.4 Suppliers
+`suppliers` lists material suppliers and subcontractors. An expense of those kinds names one (`expenses.supplier_id`);
+`payee` keeps a copy of the name and follows a rename. Totals per supplier are computed from live expenses on the
+projects the caller may see. Removing someone with expenses only hides them from the choices.
+
 ## 10. Roadmap
 1. Foundation (done). 2. Core operations (done). 3. Money tracking (done).
 4. To decide with the owner: notifications, offline daily reports, exports, documents.

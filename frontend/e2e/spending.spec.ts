@@ -65,7 +65,10 @@ test('the owner sees where the money goes', async ({ page }) => {
   await page.getByRole('button', { name: 'Add expense' }).click();
   await page.getByRole('menuitem', { name: 'Material supplier' }).click();
   await dialog.getByLabel('Amount').fill('1250,500'); // comma decimal, as typed in Tunisia
-  await dialog.getByLabel('Supplier name').fill('Cement Co');
+  await dialog.getByRole('button', { name: 'New supplier' }).click();
+  await page.getByRole('dialog').last().getByLabel('Name').fill('Cement Co');
+  await page.getByRole('dialog').last().getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
   await save();
   await expect(tile('Spent')).toHaveText(/1,310\.500/);
   await page.getByRole('button', { name: 'Add money received' }).click();
@@ -116,7 +119,10 @@ test('the owner sees where the money goes', async ({ page }) => {
   await page.getByRole('button', { name: 'Add expense' }).click();
   await page.getByRole('menuitem', { name: 'Material supplier' }).click();
   await dialog.getByLabel('Amount', { exact: true }).fill('10000');
-  await dialog.getByLabel('Supplier name').fill('Steel Co');
+  await dialog.getByRole('button', { name: 'New supplier' }).click();
+  await page.getByRole('dialog').last().getByLabel('Name').fill('Steel Co');
+  await page.getByRole('dialog').last().getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(1);
   await dialog.getByRole('combobox', { name: 'Paid now' }).click();
   await page.getByRole('option', { name: 'Nothing yet' }).click();
   await save();
