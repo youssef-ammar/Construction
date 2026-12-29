@@ -99,7 +99,16 @@ export interface MoneySummary {
 }
 export const INCOME_CATEGORIES = ['CLIENT', 'ADVANCE', 'EXTRA', 'OTHER_REVENUE', 'FINANCING'] as const;
 export const PAYMENT_METHODS = ['CASH', 'TRANSFER', 'CHEQUE', 'TRAITE', 'CARD', 'OTHER'] as const;
-export interface CompanyMoney { currency: string; received: string; paidOut: string; balance: string; toPay: string; toReceive: string; general: string }
+export interface CompanyMoney { currency: string; received: string; paidOut: string; balance: string; toPay: string; toReceive: string; general: string; wageAdvances: string;
+  other: { received: string; toReceive: string; paidOut: string; toPay: string };
+  projects: { id: string; name: string; archived: boolean; received: string; toReceive: string; notExecuted: string; paidOut: string; toPay: string; balance: string }[];
+}
+export interface WorkCases { total: string; executedPaid: string; executedUnpaid: string; notExecuted: string; advance: string }
+export interface Work extends WorkCases {
+  id: string; supplement: boolean; name: string; date: string; quantity: string | null; unit: string | null; price: string; executed: string; percent: number;
+  note: string | null; by: string; voided: boolean; voidReason: string | null; outstanding: string;
+}
+export interface Works { currency: string; contractValue: string; contract: WorkCases; supplements: WorkCases; all: WorkCases; unassigned: string; items: Work[] }
 interface Settled { paid: string; outstanding: string; status: 'UNPAID' | 'PARTIAL' | 'PAID' }
 interface Entry { id: string; date: string; amount: string; note: string | null; by: string; voided: boolean; voidReason: string | null; attachments: FileRef[] }
 export interface Expense extends Entry, Settled {
@@ -107,7 +116,7 @@ export interface Expense extends Entry, Settled {
 }
 export interface Invoice extends Entry, Settled { party: string; number: string | null; dueDate: string | null }
 export interface Payment extends Entry {
-  direction: 'IN' | 'OUT'; category: string | null; method: string | null; party: string | null; reference: string | null; fromDue: boolean;
+  direction: 'IN' | 'OUT'; category: string | null; method: string | null; party: string | null; work: string | null; reference: string | null; fromDue: boolean;
 }
 
 export interface PayAccount {

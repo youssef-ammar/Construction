@@ -10,11 +10,12 @@ import { AuthService } from '../core/auth.service';
 import { LANGUAGES } from '../core/language.service';
 import { NotifyService } from '../core/notify.service';
 import { ThemeService } from '../core/theme.service';
+import { CompanySwitcher } from '../shared/company-switcher';
 import { CommandPalette } from '../shared/command-palette';
 import { UI } from '../shared/material';
 
 @Component({
-  imports: [...UI, RouterOutlet, RouterLink, RouterLinkActive, MatSidenavModule, MatToolbarModule],
+  imports: [...UI, CompanySwitcher, RouterOutlet, RouterLink, RouterLinkActive, MatSidenavModule, MatToolbarModule],
   template: `
     <mat-sidenav-container class="h-dvh">
       <mat-sidenav #sidenav class="rail" [mode]="narrow() ? 'over' : 'side'" [opened]="!narrow()">
@@ -25,6 +26,7 @@ import { UI } from '../shared/material';
             <div class="brand-company truncate">{{ auth.me()?.company?.name }}</div>
           </div>
         </div>
+        <app-company-switcher />
         <nav [attr.aria-label]="'nav.main' | translate" class="px-3 pb-6">
           @for (group of groups(); track group.label) {
             <div class="nav-group">{{ group.label | translate }}</div>

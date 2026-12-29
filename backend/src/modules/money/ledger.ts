@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import type { Tx } from '../../common/database/database';
+import { Cases, addCases, casesOf } from '../works/cases';
 import { sum } from './totals';
 
 /**
@@ -65,41 +66,72 @@ export async function outstanding(tx: Tx, expenses: Prisma.ExpenseWhereInput, in
   return { toPay: open(bills), toReceive: open(asked), invoiced: sum(asked.map((i) => i.amount)) };
 }
 
+/** What each project's contract work brings in. Projects without any are left out. */
+export async function worksByProject(tx: Tx) {
+  const [works, loose] = await Promise.all([
+    tx.workItem.findMany({ where: { voidedAt: null }, include: { payments: true } }),
+    tx.payment.findMany({ where: { projectId: { not: null }, direction: 'IN', workItemId: null, voidedAt: null } }),
+  ]);
+  const projects = new Map<string, Cases[]>();
+  for (const w of works) projects.set(w.projectId, [...(projects.get(w.projectId) ?? []), casesOf(w, paidOf(w.payments))]);
+  return new Map([...projects].map(([id, list]) => {
+    const cases = addCases(list);
+    // Money received without naming a work still pays for work that is done.
+    const unassigned = sum(loose.filter((p) => p.projectId === id).map((p) => p.amount));
+    return [id, { notExecuted: cases.notExecuted, toReceive: Prisma.Decimal.max(zero, cases.executedUnpaid.minus(unassigned)) }] as const;
+  }));
+}
+
 export async function projectCash(tx: Tx, projectId: string) {
-  const [moved, open, labour] = await Promise.all([
+  const [moved, open, labour, works] = await Promise.all([
     tx.payment.findMany({ where: { projectId, voidedAt: null } }),
     outstanding(tx, { projectId }, { projectId }),
     wages(tx),
+    worksByProject(tx),
   ]);
   const total = (direction: 'IN' | 'OUT') => sum(moved.filter((p) => p.direction === direction).map((p) => p.amount));
   return {
     received: total('IN'),
     paidOut: total('OUT').plus(labour.paid.get(projectId) ?? zero),
     toPay: open.toPay.plus(labour.owed.get(projectId) ?? zero),
-    toReceive: open.toReceive,
+    // Once the contract work is listed it says what is due; invoices only ask for the same money.
+    toReceive: works.get(projectId)?.toReceive ?? open.toReceive,
     invoiced: open.invoiced,
   };
 }
 
-/** The whole company in its own currency, projects and general costs together. */
+/** The whole company in its own currency: where money comes from, where it goes, and the totals. */
 export async function companyCash(tx: Tx, currency: string) {
-  const foreign = (await tx.project.findMany({ where: { currency: { not: currency } }, select: { id: true } })).map((p) => p.id);
-  const ours = { OR: [{ projectId: null }, { projectId: { notIn: foreign } }] };
-  const [moved, open, labour, general] = await Promise.all([
+  const projects = await tx.project.findMany({ where: { currency }, orderBy: { name: 'asc' }, select: { id: true, name: true, archivedAt: true } });
+  const ids = projects.map((p) => p.id);
+  const ours = { OR: [{ projectId: null }, { projectId: { in: ids } }] };
+  const [moved, bills, invoices, labour, works] = await Promise.all([
     tx.payment.findMany({ where: { ...ours, voidedAt: null } }),
-    outstanding(tx, ours, ours),
+    tx.expense.findMany({ where: { ...ours, voidedAt: null }, include: { payments: true } }),
+    tx.clientInvoice.findMany({ where: { ...ours, voidedAt: null }, include: { payments: true } }),
     wages(tx),
-    tx.expense.findMany({ where: { projectId: null, voidedAt: null } }),
+    worksByProject(tx),
   ]);
-  const total = (direction: 'IN' | 'OUT') => sum(moved.filter((p) => p.direction === direction).map((p) => p.amount));
+  const total = (direction: 'IN' | 'OUT', id?: string | null) =>
+    sum(moved.filter((p) => p.direction === direction && (id === undefined || (p.projectId === id && !p.employeeId))).map((p) => p.amount));
+  const open = (rows: { projectId: string | null; amount: Prisma.Decimal; payments: Amount[] }[], id: string | null) =>
+    sum(rows.filter((r) => r.projectId === id).map((r) => Prisma.Decimal.max(zero, r.amount.minus(paidOf(r.payments)))));
+
+  const sources = projects.map((p) => ({
+    id: p.id, name: p.name, archived: !!p.archivedAt,
+    received: total('IN', p.id), toReceive: works.get(p.id)?.toReceive ?? open(invoices, p.id), notExecuted: works.get(p.id)?.notExecuted ?? zero,
+    paidOut: total('OUT', p.id).plus(labour.paid.get(p.id) ?? zero), toPay: open(bills, p.id).plus(labour.owed.get(p.id) ?? zero),
+  }));
+  const general = { received: total('IN', null), toReceive: open(invoices, null), paidOut: total('OUT', null), toPay: open(bills, null) };
   const received = total('IN');
   const paidOut = total('OUT');
   return {
-    received,
-    paidOut,
-    balance: received.minus(paidOut),
-    toPay: open.toPay.plus(labour.owedTotal),
-    toReceive: open.toReceive,
-    general: sum(general.map((e) => e.amount)),
+    received, paidOut, balance: received.minus(paidOut),
+    toPay: sum(bills.map((b) => Prisma.Decimal.max(zero, b.amount.minus(paidOf(b.payments))))).plus(labour.owedTotal),
+    toReceive: sum(sources.map((s) => s.toReceive)).plus(general.toReceive),
+    general: sum(bills.filter((b) => !b.projectId).map((b) => b.amount)),
+    sources, other: general,
+    /** Paid to workers beyond the days they have worked: it belongs to no project yet. */
+    wageAdvances: paidOut.minus(general.paidOut).minus(sum(sources.map((s) => s.paidOut))),
   };
 }

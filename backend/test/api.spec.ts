@@ -283,7 +283,7 @@ describe('company, files and audit', () => {
     const boss = api(await token('owner@acme.test'));
     const role = await boss.post('/roles', { name: 'Auditor', scope: 'COMPANY', permissions: ['audit.view'] }).expect(201);
     await addUser('acme', 'auditor@acme.test');
-    const auditor = await owner.user.findUniqueOrThrow({ where: { email: 'auditor@acme.test' } });
+    const auditor = await owner.user.findFirstOrThrow({ where: { email: 'auditor@acme.test' } });
     await boss.put(`/users/${auditor.id}/roles`, { roleIds: [role.body.id] }).expect(200);
     const logs = await api(await token('auditor@acme.test')).get('/audit-logs?entityType=project&pageSize=100').expect(200);
     expect(logs.body.total).toBeGreaterThan(0);

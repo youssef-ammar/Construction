@@ -14,6 +14,7 @@ import { Storage } from './common/storage';
 import { Attachments } from './common/attachments';
 import { CompanyMoneyController, MoneyController, MoneyService } from './modules/money/money';
 import { PayrollController, PayrollService } from './modules/payroll/payroll';
+import { WorksController, WorksService } from './modules/works/works';
 import { TreasuryController, TreasuryService } from './modules/treasury/treasury';
 import { DailyReportsController, DailyReportsService } from './modules/daily-reports/daily-reports';
 import { DashboardController, DashboardService } from './modules/dashboard/dashboard';
@@ -24,6 +25,7 @@ import { TasksController, TasksService } from './modules/tasks/tasks';
 import { AuditController } from './modules/audit/audit.controller';
 import { AuthController } from './modules/auth/auth.controller';
 import { AuthService } from './modules/auth/auth.service';
+import { OwnCompanies } from './modules/auth/companies';
 import { PasswordLinks } from './modules/auth/password-reset';
 import { CompanyController, CompanyService } from './modules/company/company';
 import { PlatformController, PlatformService } from './modules/platform/platform';
@@ -62,15 +64,15 @@ export class AppModule {
         }),
       ],
       controllers: [HealthController, AuthController, UsersController, RolesController, CompanyController, ProjectsController, AuditController, PlatformController,
-        PlanningController, TasksController, DailyReportsController, EmployeesController, TimeController, DashboardController, MoneyController, CompanyMoneyController, PayrollController, TreasuryController],
+        PlanningController, TasksController, DailyReportsController, EmployeesController, TimeController, DashboardController, MoneyController, CompanyMoneyController, PayrollController, TreasuryController, WorksController],
       providers: [
         { provide: CONFIG, useValue: config },
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: APP_GUARD, useClass: AccessGuard },
         { provide: APP_FILTER, useClass: ErrorFilter },
         Database, Mailer, Storage, PasswordLinks,
-        AuthService, UsersService, RolesService, CompanyService, ProjectsService, PlatformService,
-        Attachments, PlanningService, TasksService, DailyReportsService, EmployeesService, TimeService, DashboardService, MoneyService, PayrollService, TreasuryService,
+        AuthService, OwnCompanies, UsersService, RolesService, CompanyService, ProjectsService, PlatformService,
+        Attachments, PlanningService, TasksService, DailyReportsService, EmployeesService, TimeService, DashboardService, MoneyService, PayrollService, TreasuryService, WorksService,
       ],
     };
   }

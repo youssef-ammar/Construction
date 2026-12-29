@@ -22,11 +22,11 @@ export class Database implements OnModuleDestroy {
   }
 
   /** Cross-tenant access. Only for login, token refresh, password reset, platform admin and seeding. */
-  system<T>(work: (tx: Tx) => Promise<T>): Promise<T> {
+  system<T>(work: (tx: Tx) => Promise<T>, timeout?: number): Promise<T> {
     return this.client.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT set_config('app.bypass', 'on', true)`;
       return work(tx);
-    });
+    }, timeout ? { timeout } : undefined);
   }
 
   async ping(): Promise<void> {

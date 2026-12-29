@@ -68,3 +68,8 @@ mat-card > app-table:first-child > .table-scroll, mat-card > .table-scroll:first
 .tile .icon-tile { position: absolute; top: 14px; inset-inline-end: 14px; margin: 0; width: 34px; height: 34px; }
 .tile > span.muted { min-height: 34px; padding-inline-end: 42px; }
 .section.m-0 { margin: 0; }
+
+/* One price split into its cases. */
+.split { display: flex; gap: 3px; height: 12px; border-radius: 99px; overflow: hidden; }
+.split > span { flex-basis: 0; background: var(--tone, var(--ui-border-strong)); }
+table.sources th[colspan] { text-align: center; border-inline: 1px solid var(--ui-border); }

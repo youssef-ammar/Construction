@@ -22,7 +22,16 @@ export interface Tokens {
 }
 
 const badCredentials = () => unauthorized('INVALID_CREDENTIALS', 'Email or password is incorrect');
-const sessionEnded = () => unauthorized('SESSION_ENDED', 'Your session has ended');
+export const sessionEnded = () => unauthorized('SESSION_ENDED', 'Your session has ended');
+
+/** The account that holds the password: itself, or the primary of a linked one. */
+export const loginId = (user: { id: string; primaryUserId: string | null }): string => user.primaryUserId ?? user.id;
+
+/** The same person's accounts in all their companies. Needs `Database.system`. */
+export async function accountsOf(tx: Tx, user: { id: string; primaryUserId: string | null }): Promise<string[]> {
+  const id = loginId(user);
+  return (await tx.user.findMany({ where: { OR: [{ id }, { primaryUserId: id }] }, select: { id: true } })).map((u) => u.id);
+}
 
 @Injectable()
 export class AuthService {
@@ -37,7 +46,7 @@ export class AuthService {
   ) {}
 
   async login(email: string, password: string, client: Client): Promise<Tokens> {
-    const user = await this.db.system((tx) => tx.user.findUnique({ where: { email }, include: { company: true } }));
+    const user = await this.db.system((tx) => tx.user.findFirst({ where: { email, primaryUserId: null }, include: { company: true } }));
     const valid = await verifyPassword(user?.passwordHash ?? (await this.dummyHash), password);
     const locked = !!user?.lockedUntil && user.lockedUntil > new Date();
 
@@ -118,7 +127,7 @@ export class AuthService {
 
   async forgotPassword(email: string, client: Client): Promise<void> {
     const mail = await this.db.system(async (tx) => {
-      const user = await tx.user.findUnique({ where: { email } });
+      const user = await tx.user.findFirst({ where: { email, primaryUserId: null } });
       await securityEvent(tx, client, { type: 'PASSWORD_RESET_REQUESTED', companyId: user?.companyId, userId: user?.id, email });
       return user?.status === 'ACTIVE' ? this.links.issue(tx, user, 'reset') : null;
     });
@@ -133,8 +142,9 @@ export class AuthService {
       if (!stored || stored.expiresAt <= new Date() || stored.user.status !== 'ACTIVE') return false;
       const spent = await tx.passwordResetToken.updateMany({ where: { id: stored.id, usedAt: null }, data: { usedAt: new Date() } });
       if (spent.count === 0) return false;
-      await tx.user.update({ where: { id: stored.userId }, data: { passwordHash, failedLoginCount: 0, lockedUntil: null } });
-      await tx.session.updateMany({ where: { userId: stored.userId, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'PASSWORD_RESET' } });
+      const accounts = await accountsOf(tx, stored.user);
+      await tx.user.update({ where: { id: loginId(stored.user) }, data: { passwordHash, failedLoginCount: 0, lockedUntil: null } });
+      await tx.session.updateMany({ where: { userId: { in: accounts }, revokedAt: null }, data: { revokedAt: new Date(), revokedReason: 'PASSWORD_RESET' } });
       await securityEvent(tx, client, { type: 'PASSWORD_RESET', companyId: stored.companyId, userId: stored.userId });
       return true;
     });
@@ -142,15 +152,19 @@ export class AuthService {
   }
 
   async changePassword(actor: Actor, dto: ChangePasswordDto, client: Client): Promise<void> {
-    const user = await this.db.tenant(actor.companyId, (tx) => tx.user.findUniqueOrThrow({ where: { id: actor.id } }));
+    // The password belongs to the login account, which may be in another of this person's companies.
+    const user = await this.db.system(async (tx) => {
+      const own = await tx.user.findUniqueOrThrow({ where: { id: actor.id } });
+      return tx.user.findUniqueOrThrow({ where: { id: loginId(own) } });
+    });
     if (!(await verifyPassword(user.passwordHash, dto.currentPassword))) {
       throw badRequest('WRONG_PASSWORD', 'The current password is incorrect');
     }
     const passwordHash = await hashPassword(dto.newPassword);
-    await this.db.tenant(actor.companyId, async (tx) => {
-      await tx.user.update({ where: { id: actor.id }, data: { passwordHash } });
+    await this.db.system(async (tx) => {
+      await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
       await tx.session.updateMany({
-        where: { userId: actor.id, revokedAt: null, id: { not: actor.sessionId } },
+        where: { userId: { in: await accountsOf(tx, user) }, revokedAt: null, id: { not: actor.sessionId } },
         data: { revokedAt: new Date(), revokedReason: 'PASSWORD_CHANGED' },
       });
       await securityEvent(tx, client, { type: 'PASSWORD_CHANGED', companyId: actor.companyId, userId: actor.id });
@@ -180,8 +194,10 @@ export class AuthService {
   }
 
   async updateProfile(actor: Actor, dto: UpdateProfileDto, client: Client): Promise<void> {
-    await this.db.tenant(actor.companyId, async (tx) => {
-      await tx.user.update({ where: { id: actor.id }, data: dto });
+    // One person: the name, phone and language follow them into each of their companies.
+    await this.db.system(async (tx) => {
+      const own = await tx.user.findUniqueOrThrow({ where: { id: actor.id } });
+      await tx.user.updateMany({ where: { id: { in: await accountsOf(tx, own) } }, data: dto });
       await audit(tx, actor, client, { action: 'profile.update', entityType: 'user', entityId: actor.id, after: dto });
     });
   }
@@ -230,7 +246,7 @@ export class AuthService {
     );
   }
 
-  private async issue(tx: Tx, session: { id: string; companyId: string; userId: string; expiresAt: Date }): Promise<Tokens> {
+  async issue(tx: Tx, session: { id: string; companyId: string; userId: string; expiresAt: Date }): Promise<Tokens> {
     const refreshToken = randomToken();
     await tx.refreshToken.create({
       data: { companyId: session.companyId, sessionId: session.id, tokenHash: sha256(refreshToken), expiresAt: session.expiresAt },
