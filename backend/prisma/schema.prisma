@@ -48,7 +48,7 @@ model Company {
   taxId                String?       @map("tax_id")
   currency             String        @default("TND") @db.Char(3)
   timezone             String        @default("UTC")
-  language             String        @default("en")
+  language             String        @default("fr")
   fiscalYearStartMonth Int           @default(1) @map("fiscal_year_start_month")
   defaultTaxRate       Decimal       @default(0) @map("default_tax_rate") @db.Decimal(5, 2)
   settings             Json          @default("{}")
@@ -92,7 +92,7 @@ model User {
   lastName         String               @map("last_name")
   phone            String?
   avatarKey        String?              @map("avatar_key")
-  language         String               @default("en")
+  language         String               @default("fr")
   status           UserStatus           @default(ACTIVE)
   isPlatformAdmin  Boolean              @default(false) @map("is_platform_admin")
   departmentId     String?              @map("department_id") @db.Uuid

@@ -9,5 +9,7 @@ export SEED_EMAIL="owner@e2e.test" SEED_PASSWORD="Correct-horse-1" SEED_COMPANY=
 rm -rf "$STORAGE_DIR"
 npm run -s db:setup
 npm run -s seed
+# The browser tests look for English labels; the app's default is French.
+echo "UPDATE companies SET language = 'en'; UPDATE users SET language = 'en';" | npx prisma db execute --url "$MIGRATION_DATABASE_URL" --stdin
 npx tsc -p tsconfig.build.json
 exec node dist/main.js

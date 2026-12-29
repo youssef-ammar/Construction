@@ -9,7 +9,11 @@ export default defineConfig({
   workers: 1,
   timeout: 90_000,
   // Uses the installed Google Chrome; no browser download.
-  use: { baseURL: 'http://localhost:4300', channel: 'chrome', locale: 'en-US', colorScheme: 'light', screenshot: 'only-on-failure' },
+  use: {
+    baseURL: 'http://localhost:4300', channel: 'chrome', locale: 'en-US', colorScheme: 'light', screenshot: 'only-on-failure',
+    // The tests look for English labels; the app's default is French.
+    storageState: { cookies: [], origins: [{ origin: 'http://localhost:4300', localStorage: [{ name: 'erp.language', value: 'en' }] }] },
+  },
   webServer: [
     {
       command: 'node scripts/postgres.mjs -- bash scripts/e2e-api.sh',
