@@ -8,17 +8,18 @@ export const LANGUAGES = [
 ] as const;
 
 const KEY = 'erp.language';
+const DEFAULT = 'fr';
 const direction = (lang: string) => (lang === 'ar' ? 'rtl' : 'ltr');
 
 @Injectable({ providedIn: 'root' })
 export class LanguageService {
   private readonly translate = inject(TranslateService);
   private readonly document = inject(DOCUMENT);
-  readonly current = signal('en');
+  readonly current = signal<string>(DEFAULT);
 
   /** Called once at startup, before any component renders. */
   init(): void {
-    this.apply(localStorage.getItem(KEY) ?? 'en');
+    this.apply(localStorage.getItem(KEY) ?? DEFAULT);
   }
 
   use(lang: string): void {
