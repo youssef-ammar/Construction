@@ -11,7 +11,7 @@ export const fileUpload = () => FileInterceptor('file', { limits: { fileSize: MA
 
 export const presentFile = (a: Attachment) => ({ id: a.id, name: a.name, mime: a.mime, size: a.size, createdAt: a.createdAt });
 
-type Owner = { taskId: string; projectId: string } | { reportId: string; projectId: string } | { employeeId: string } | { expenseId: string; projectId: string };
+type Owner = { taskId: string; projectId: string } | { reportId: string; projectId: string } | { employeeId: string } | { expenseId: string; projectId: string | null } | { invoiceId: string; projectId: string | null } | { paymentId: string; projectId: string | null };
 
 /** Callers check permission on the owning record; this class only stores and serves. */
 @Injectable()

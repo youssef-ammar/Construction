@@ -38,7 +38,7 @@ export const INCLUDE = {
   compensations: true,
   rates: { orderBy: { effectiveFrom: 'asc' } },
   assignments: { include: { project: true } },
-  wagePayments: { include: { createdBy: true }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] },
+  payments: { include: { createdBy: true }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] },
   rel_Attendance_employee: { where: { hours: { gt: 0 } }, include: { project: true }, orderBy: { date: 'desc' } },
 } satisfies Prisma.EmployeeInclude;
 type Worker = Prisma.EmployeeGetPayload<{ include: typeof INCLUDE }>;
@@ -54,7 +54,7 @@ const rateOn = (worker: Worker, projectId: string | null, day: string) =>
 export function account(worker: Worker, today: string) {
   const days = worker.rel_Attendance_employee;
   const earned = sum(days.map((d) => d.cost ?? zero));
-  const payments = worker.wagePayments.filter((p) => !p.voidedAt);
+  const payments = worker.payments.filter((p) => !p.voidedAt);
   const paid = sum(payments.map((p) => p.amount));
   const owed = earned.minus(paid);
   const { last, next } = paydays(worker.payFrequency, worker.payDay, today);
@@ -95,7 +95,7 @@ export class PayrollService {
         totals: {
           dueNow: total(workers.map((w) => w.dueNow)),
           owed: total(workers.filter((w) => Number(w.owed) > 0).map((w) => w.owed)),
-          paidThisMonth: money(sum(rows.flatMap((r) => r.wagePayments.filter((p) => !p.voidedAt && toDay(p.date)!.startsWith(month)).map((p) => p.amount)))),
+          paidThisMonth: money(sum(rows.flatMap((r) => r.payments.filter((p) => !p.voidedAt && toDay(p.date)!.startsWith(month)).map((p) => p.amount)))),
           earnedThisMonth: money(sum(rows.flatMap((r) => r.rel_Attendance_employee.filter((d) => toDay(d.date)!.startsWith(month)).map((d) => d.cost ?? zero)))),
         },
         workers,
@@ -141,7 +141,7 @@ export class PayrollService {
           amount: d.cost === null ? null : money(d.cost),
         })),
         rates: worker.rates.map((r) => ({ projectId: r.projectId, dailyRate: money(r.dailyRate), from: toDay(r.effectiveFrom)! })),
-        payments: worker.wagePayments.map((p) => ({
+        payments: worker.payments.map((p) => ({
           id: p.id, date: toDay(p.date)!, amount: money(p.amount), note: p.note, by: fullName(p.createdBy), voided: !!p.voidedAt, voidReason: p.voidReason,
         })),
       };
@@ -152,8 +152,8 @@ export class PayrollService {
     return this.db.tenant(actor.companyId, async (tx) => {
       await this.notSelf(tx, actor, id);
       if (dto.date.slice(0, 10) > addDays(await companyToday(tx, actor.companyId), 1)) throw badRequest('FUTURE_DATE', 'The date is in the future');
-      const row = await tx.wagePayment.create({
-        data: { companyId: actor.companyId, employeeId: id, createdById: actor.id, date: fromDay(dto.date), amount: dto.amount, note: dto.note || null },
+      const row = await tx.payment.create({
+        data: { companyId: actor.companyId, employeeId: id, createdById: actor.id, direction: 'OUT', date: fromDay(dto.date), amount: dto.amount, note: dto.note || null },
       });
       // Amounts stay out of the audit log, which more people can read than salaries.
       await audit(tx, actor, client, { action: 'payroll.pay', entityType: 'employee', entityId: id, after: { paymentId: row.id } });
@@ -164,8 +164,8 @@ export class PayrollService {
   async cancel(actor: Actor, id: string, paymentId: string, dto: VoidDto, client: Client): Promise<void> {
     await this.db.tenant(actor.companyId, async (tx) => {
       await this.notSelf(tx, actor, id);
-      if (!(await tx.wagePayment.count({ where: { id: paymentId, employeeId: id } }))) throw notFound();
-      const { count } = await tx.wagePayment.updateMany({ where: { id: paymentId, voidedAt: null }, data: { voidedAt: new Date(), voidReason: dto.reason } });
+      if (!(await tx.payment.count({ where: { id: paymentId, employeeId: id } }))) throw notFound();
+      const { count } = await tx.payment.updateMany({ where: { id: paymentId, voidedAt: null }, data: { voidedAt: new Date(), voidReason: dto.reason } });
       if (!count) throw conflict('LOCKED', 'This entry was cancelled');
       await audit(tx, actor, client, { action: 'payroll.cancel_payment', entityType: 'employee', entityId: id, after: { paymentId, reason: dto.reason } });
     });
@@ -256,9 +256,9 @@ export class PayrollService {
         currency,
         total: money(sum(rows.map((r) => r.amount))),
         thisMonth: money(sum(rows.filter((r) => toDay(r.date)!.startsWith(month)).map((r) => r.amount))),
-        byProject: totals((r) => r.projectId).map(([id, total]) => ({ id, name: name.get(id)!, total: money(total) })),
+        byProject: totals((r) => r.projectId!).map(([id, total]) => ({ id, name: name.get(id)!, total: money(total) })),
         bySupplier: totals((r) => r.payee ?? '').map(([supplier, total]) => ({ supplier: supplier || null, total: money(total) })),
-        items: rows.slice(0, 100).map((r) => ({ id: r.id, date: toDay(r.date)!, project: name.get(r.projectId)!, projectId: r.projectId, supplier: r.payee, note: r.note, amount: money(r.amount) })),
+        items: rows.slice(0, 100).map((r) => ({ id: r.id, date: toDay(r.date)!, project: name.get(r.projectId!)!, projectId: r.projectId!, supplier: r.payee, note: r.note, amount: money(r.amount) })),
         projects: projects.filter((p) => actor.access.can('expenses.create', p.id)).map((p) => ({ id: p.id, name: p.name })),
       };
     });

@@ -372,14 +372,15 @@ describe('where the money goes', () => {
 
   it('adds expenses and client payments to the millime, and cancels without deleting', async () => {
     const cement = { date: today, amount: '1234.567', category: 'MATERIALS', payee: 'Cement Co', phaseId: phase };
-    const first = (await boss.post(`/projects/${site}/expenses`, cement).expect(201)).body.id;
-    const extra = (await boss.post(`/projects/${site}/expenses`, { date: today, amount: '0.001', category: 'OTHER' }).expect(201)).body.id;
+    const paid = { ...cement, paidAmount: cement.amount };
+    const first = (await boss.post(`/projects/${site}/expenses`, paid).expect(201)).body.id;
+    const extra = (await boss.post(`/projects/${site}/expenses`, { date: today, amount: '0.001', category: 'OTHER', paidAmount: '0.001' }).expect(201)).body.id;
     for (const amount of ['0', '-5', '1.2345', 'abc']) await boss.post(`/projects/${site}/expenses`, { ...cement, amount }).expect(400);
     await boss.post(`/projects/${site}/expenses`, { ...cement, date: addDays(today, 5) }).expect(400);
     await boss.post(`/projects/${site}/payments`, { date: today, amount: '2000' }).expect(201);
 
     let now = await money();
-    expect(now).toMatchObject({ currency: 'TND', budget: '1000.000', spent: '1374.568', remaining: '-374.568', received: '2000.000', clientOwes: '3000.000', cashBalance: '625.432' });
+    expect(now).toMatchObject({ currency: 'TND', budget: '1000.000', spent: '1374.568', remaining: '-374.568', received: '2000.000', notInvoiced: '5000.000', paidOut: '1234.568', cashBalance: '765.432' });
     expect(now.byCategory).toEqual([{ category: 'MATERIALS', total: '1234.567' }, { category: 'LABOUR', total: '140.000' }, { category: 'OTHER', total: '0.001' }]);
     expect(now.byPhase).toContainEqual({ phase: 'Walls', total: '1264.567' });
 

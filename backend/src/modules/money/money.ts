@@ -1,25 +1,26 @@
-import {
-  Body, Controller, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Patch, Post, Query, StreamableFile, UploadedFile, UseInterceptors,
-} from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Patch, Post, Query, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { ExpenseCategory, Prisma } from '@prisma/client';
+import { ExpenseCategory, IncomeCategory, PaymentMethod, Prisma } from '@prisma/client';
 import { Transform } from 'class-transformer';
-import { IsDateString, IsIn, IsString, IsUUID, Length, Matches, MaxLength, ValidateIf } from 'class-validator';
-import { ProjectPermission } from '../../access/decorators';
+import { IsDateString, IsIn, IsNotEmpty, IsString, IsUUID, Length, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { ProjectPermission, RequirePermission } from '../../access/decorators';
 import { Attachments, fileUpload, presentFile } from '../../common/attachments';
 import { audit } from '../../common/audit';
 import { Database, Tx } from '../../common/database/database';
 import { addDays, fromDay, toDay } from '../../common/dates';
-import { badRequest, conflict, notFound } from '../../common/errors';
+import { badRequest, conflict, forbidden, notFound } from '../../common/errors';
 import { companyToday, fullName, writableProject } from '../../common/lookups';
 import { PageQuery, paging } from '../../common/pagination';
 import { Actor, Client, ClientInfo, CurrentActor } from '../../common/request';
 import type { Upload } from '../../common/storage';
 import { Optional } from '../../common/validation';
 import { trim } from '../auth/dto';
+import { companyCash, paidOf, projectCash, statusOf } from './ledger';
 import { spending, sum, totalsBy } from './totals';
 
 const CATEGORIES = Object.values(ExpenseCategory);
+const INCOME = Object.values(IncomeCategory);
+const METHODS = Object.values(PaymentMethod);
 /** TND has three decimals. Zero is not an entry. */
 export const AMOUNT = /^(?!0+(\.0+)?$)\d{1,15}(\.\d{1,3})?$/;
 const present = (_: unknown, value: unknown) => value !== null && value !== '' && value !== undefined;
@@ -30,12 +31,33 @@ export class ExpenseDto {
   @IsIn(CATEGORIES) category: ExpenseCategory;
   @ValidateIf(present) @IsUUID() phaseId?: string | null;
   @Optional() @Transform(trim) @IsString() @MaxLength(150) payee?: string;
+  @Optional() @IsString() @MaxLength(100) number?: string;
+  @ValidateIf(present) @IsDateString() dueDate?: string | null;
+  @Optional() @IsString() @MaxLength(1000) note?: string;
+  /** Paid at the time of entry; left out, the expense is still to be paid. Ignored on correction. */
+  @Optional() @Matches(AMOUNT) paidAmount?: string;
+  @ValidateIf(present) @IsIn(METHODS) method?: PaymentMethod;
+}
+export class InvoiceDto {
+  @Transform(trim) @IsString() @IsNotEmpty() @MaxLength(150) party: string;
+  @Optional() @IsString() @MaxLength(100) number?: string;
+  @IsDateString() date: string;
+  @ValidateIf(present) @IsDateString() dueDate?: string | null;
+  @Matches(AMOUNT) amount: string;
   @Optional() @IsString() @MaxLength(1000) note?: string;
 }
 export class PaymentDto {
   @IsDateString() date: string;
   @Matches(AMOUNT) amount: string;
+  @ValidateIf(present) @IsIn(INCOME) category?: IncomeCategory;
+  @ValidateIf(present) @IsIn(METHODS) method?: PaymentMethod;
+  @Optional() @Transform(trim) @IsString() @MaxLength(150) party?: string;
+  @Optional() @IsString() @MaxLength(100) reference?: string;
   @Optional() @IsString() @MaxLength(1000) note?: string;
+  /** Pays (part of) this expense: money out. */
+  @ValidateIf(present) @IsUUID() expenseId?: string;
+  /** Settles (part of) this client invoice: money in. */
+  @ValidateIf(present) @IsUUID() invoiceId?: string;
 }
 export class VoidDto {
   @Transform(trim) @IsString() @Length(2, 500) reason: string;
@@ -44,11 +66,33 @@ export class ExpenseQuery extends PageQuery {
   @Optional() @IsIn(CATEGORIES) category?: ExpenseCategory;
 }
 
-const WITH = { phase: true, createdBy: true, attachments: true } satisfies Prisma.ExpenseInclude;
-const presentExpense = (e: Prisma.ExpenseGetPayload<{ include: typeof WITH }>) => ({
-  id: e.id, date: toDay(e.date), amount: e.amount.toFixed(3), category: e.category, phaseId: e.phaseId, phase: e.phase?.name ?? null,
-  payee: e.payee, note: e.note, by: fullName(e.createdBy), voided: !!e.voidedAt, voidReason: e.voidReason,
-  attachments: e.attachments.map(presentFile),
+/** A project's records, or with `null` the company's own, which belong to no project. */
+type Scope = string | null;
+
+const EXPENSE = { phase: true, createdBy: true, attachments: true, payments: true } satisfies Prisma.ExpenseInclude;
+const INVOICE = { createdBy: true, attachments: true, payments: true } satisfies Prisma.ClientInvoiceInclude;
+const PAYMENT = { createdBy: true, attachments: true, expense: true, invoice: true } satisfies Prisma.PaymentInclude;
+
+const money = (d: Prisma.Decimal) => d.toFixed(3);
+const settlement = (amount: Prisma.Decimal, payments: { amount: Prisma.Decimal; voidedAt: Date | null }[]) => {
+  const paid = paidOf(payments);
+  return { paid: money(paid), outstanding: money(Prisma.Decimal.max(0, amount.minus(paid))), status: statusOf(amount, paid) };
+};
+const presentExpense = (e: Prisma.ExpenseGetPayload<{ include: typeof EXPENSE }>) => ({
+  id: e.id, date: toDay(e.date), amount: money(e.amount), category: e.category, phaseId: e.phaseId, phase: e.phase?.name ?? null,
+  payee: e.payee, number: e.number, dueDate: toDay(e.dueDate), note: e.note, by: fullName(e.createdBy), voided: !!e.voidedAt, voidReason: e.voidReason,
+  ...settlement(e.amount, e.payments), attachments: e.attachments.map(presentFile),
+});
+const presentInvoice = (i: Prisma.ClientInvoiceGetPayload<{ include: typeof INVOICE }>) => ({
+  id: i.id, date: toDay(i.date), amount: money(i.amount), party: i.party, number: i.number, dueDate: toDay(i.dueDate), note: i.note,
+  by: fullName(i.createdBy), voided: !!i.voidedAt, voidReason: i.voidReason, ...settlement(i.amount, i.payments), attachments: i.attachments.map(presentFile),
+});
+const presentPayment = (p: Prisma.PaymentGetPayload<{ include: typeof PAYMENT }>) => ({
+  id: p.id, date: toDay(p.date), amount: money(p.amount), direction: p.direction, category: p.category, method: p.method,
+  party: p.party ?? p.expense?.payee ?? p.invoice?.party ?? null, reference: p.reference, note: p.note, by: fullName(p.createdBy),
+  voided: !!p.voidedAt, voidReason: p.voidReason,
+  /** Recorded by a cheque or traite: it is changed on the treasury screen. */
+  fromDue: !!p.dueId, attachments: p.attachments.map(presentFile),
 });
 
 @Injectable()
@@ -60,17 +104,16 @@ export class MoneyService {
       const project = await tx.project.findUnique({ where: { id: projectId }, include: { phases: { orderBy: { sortOrder: 'asc' } } } });
       if (!project) throw notFound();
       const lines = await spending(tx, [projectId]);
-      const payments = await tx.clientPayment.findMany({ where: { projectId, voidedAt: null } });
+      const cash = await projectCash(tx, projectId);
       const unpriced = await tx.attendance.findMany({ where: { projectId, cost: null, hours: { gt: 0 } }, include: { employee: true } });
       const spent = sum(lines.map((l) => l.amount));
-      const received = sum(payments.map((p) => p.amount));
       const phases = new Map(project.phases.map((p) => [p.id, p.name]));
-      const money = (d: Prisma.Decimal) => d.toFixed(3);
       return {
         currency: project.currency,
         budget: money(project.initialBudget), spent: money(spent), remaining: money(project.initialBudget.minus(spent)),
-        contractValue: money(project.contractValue), received: money(received), clientOwes: money(project.contractValue.minus(received)),
-        cashBalance: money(received.minus(spent)),
+        contractValue: money(project.contractValue), received: money(cash.received), paidOut: money(cash.paidOut),
+        cashBalance: money(cash.received.minus(cash.paidOut)), toPay: money(cash.toPay), toReceive: money(cash.toReceive),
+        notInvoiced: money(Prisma.Decimal.max(0, project.contractValue.minus(cash.invoiced))),
         byCategory: totalsBy(lines, (l) => l.category).sort((a, b) => b[1].comparedTo(a[1])).map(([category, total]) => ({ category, total: money(total) })),
         byPhase: totalsBy(lines, (l) => l.phaseId ?? '').map(([id, total]) => ({ phase: phases.get(id) ?? null, total: money(total) })),
         byMonth: totalsBy(lines, (l) => l.month).sort(([a], [b]) => a.localeCompare(b)).map(([month, total]) => ({ month, total: money(total) })),
@@ -80,105 +123,230 @@ export class MoneyService {
     });
   }
 
-  expenses(actor: Actor, projectId: string, q: ExpenseQuery) {
-    const contains = q.search ? { contains: q.search, mode: 'insensitive' as const } : undefined;
-    const where: Prisma.ExpenseWhereInput = { projectId, category: q.category, ...(contains && { OR: [{ payee: contains }, { note: contains }] }) };
+  companySummary(actor: Actor) {
     return this.db.tenant(actor.companyId, async (tx) => {
-      const rows = await tx.expense.findMany({ where, include: WITH, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], ...paging(q) });
+      const { currency } = await tx.company.findUniqueOrThrow({ where: { id: actor.companyId } });
+      const c = await companyCash(tx, currency);
+      return {
+        currency, received: money(c.received), paidOut: money(c.paidOut), balance: money(c.balance),
+        toPay: money(c.toPay), toReceive: money(c.toReceive), general: money(c.general),
+      };
+    });
+  }
+
+  expenses(actor: Actor, scope: Scope, q: ExpenseQuery) {
+    const contains = q.search ? { contains: q.search, mode: 'insensitive' as const } : undefined;
+    const where: Prisma.ExpenseWhereInput = { projectId: scope, category: q.category, ...(contains && { OR: [{ payee: contains }, { note: contains }, { number: contains }] }) };
+    return this.db.tenant(actor.companyId, async (tx) => {
+      const rows = await tx.expense.findMany({ where, include: EXPENSE, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], ...paging(q) });
       return { items: rows.map(presentExpense), total: await tx.expense.count({ where }), page: q.page, pageSize: q.pageSize };
     });
   }
 
-  saveExpense(actor: Actor, projectId: string, id: string | null, dto: ExpenseDto, client: Client) {
+  saveExpense(actor: Actor, scope: Scope, id: string | null, dto: ExpenseDto, client: Client) {
     return this.db.tenant(actor.companyId, async (tx) => {
-      await this.check(tx, actor, projectId, dto.date);
-      if (dto.phaseId && !(await tx.projectPhase.count({ where: { id: dto.phaseId, projectId } }))) {
+      await this.check(tx, actor, scope, dto.date);
+      if (dto.phaseId && !(scope && (await tx.projectPhase.count({ where: { id: dto.phaseId, projectId: scope } })))) {
         throw badRequest('INVALID_REFERENCE', 'Choose a phase of the project');
       }
-      const before = id ? await this.expense(tx, projectId, id) : null;
+      const amount = new Prisma.Decimal(dto.amount);
       const data = {
-        date: fromDay(dto.date), amount: dto.amount, category: dto.category, phaseId: dto.phaseId || null, payee: dto.payee ?? null, note: dto.note ?? null,
+        date: fromDay(dto.date), amount, category: dto.category, phaseId: dto.phaseId || null, payee: dto.payee ?? null,
+        number: dto.number || null, dueDate: dto.dueDate ? fromDay(dto.dueDate) : null, note: dto.note ?? null,
       };
-      const row = id
-        ? await this.changeLive(tx.expense.updateMany({ where: { id, voidedAt: null }, data }), id)
-        : (await tx.expense.create({ data: { ...data, companyId: actor.companyId, projectId, createdById: actor.id } })).id;
-      await audit(tx, actor, client, {
-        action: id ? 'expenses.update' : 'expenses.create', entityType: 'expense', entityId: row,
-        before: before ? presentExpense(before) : undefined, after: dto,
-      });
-      return { id: row };
+      if (!id) {
+        if (dto.paidAmount && amount.lt(dto.paidAmount)) throw conflict('OVERPAID', 'The payment is more than what is still owed');
+        const row = await tx.expense.create({ data: { ...data, companyId: actor.companyId, projectId: scope, createdById: actor.id } });
+        // Whoever records a purchase may say what they paid for it on the spot.
+        if (dto.paidAmount) {
+          await tx.payment.create({
+            data: {
+              companyId: actor.companyId, projectId: scope, expenseId: row.id, initial: true, direction: 'OUT', createdById: actor.id,
+              date: data.date, amount: dto.paidAmount, method: dto.method || null,
+            },
+          });
+        }
+        await audit(tx, actor, client, { action: 'expenses.create', entityType: 'expense', entityId: row.id, after: dto });
+        return { id: row.id };
+      }
+      await this.lock(tx, 'expenses', id);
+      const before = await this.expense(tx, scope, id);
+      const live = before.payments.filter((p) => !p.voidedAt);
+      // Paid in full as it was entered: correcting the expense corrects that payment too.
+      const entry = live.length === 1 && live[0]!.initial && live[0]!.amount.eq(before.amount) ? live[0]! : null;
+      if (!entry && amount.lt(paidOf(live))) throw conflict('BELOW_PAID', 'The amount is less than what was already paid');
+      await this.changeLive(tx.expense.updateMany({ where: { id, voidedAt: null }, data }));
+      if (entry) await tx.payment.update({ where: { id: entry.id }, data: { amount, date: data.date } });
+      await audit(tx, actor, client, { action: 'expenses.update', entityType: 'expense', entityId: id, before: presentExpense(before), after: dto });
+      return { id };
     });
   }
 
-  async voidExpense(actor: Actor, projectId: string, id: string, dto: VoidDto, client: Client): Promise<void> {
+  /** Cancels the expense and what was paid for it; a later payment needs the right to cancel payments. */
+  async voidExpense(actor: Actor, scope: Scope, id: string, dto: VoidDto, client: Client): Promise<void> {
     await this.db.tenant(actor.companyId, async (tx) => {
-      await writableProject(tx, projectId);
-      await this.expense(tx, projectId, id);
-      await this.changeLive(tx.expense.updateMany({ where: { id, voidedAt: null }, data: { voidedAt: new Date(), voidReason: dto.reason } }), id);
+      if (scope) await writableProject(tx, scope);
+      await this.lock(tx, 'expenses', id);
+      const live = (await this.expense(tx, scope, id)).payments.filter((p) => !p.voidedAt);
+      if (live.some((p) => p.dueId)) throw conflict('PAID_BY_DUE', 'Undo the cheque or traite on the treasury screen first');
+      if (live.some((p) => !p.initial) && !actor.access.can('payments.delete', scope ?? undefined)) throw forbidden();
+      const cancelled = { voidedAt: new Date(), voidReason: dto.reason };
+      await this.changeLive(tx.expense.updateMany({ where: { id, voidedAt: null }, data: cancelled }));
+      await tx.payment.updateMany({ where: { expenseId: id, voidedAt: null }, data: cancelled });
+      await tx.moneyDue.updateMany({ where: { expenseId: id, voidedAt: null, settledOn: null }, data: cancelled });
       await audit(tx, actor, client, { action: 'expenses.cancel', entityType: 'expense', entityId: id, after: { reason: dto.reason } });
     });
   }
 
-  addReceipt(actor: Actor, projectId: string, id: string, file: Upload | undefined) {
-    return this.files.add(actor, { expenseId: id, projectId }, file, async (tx) => {
-      await writableProject(tx, projectId);
-      if ((await this.expense(tx, projectId, id)).voidedAt) throw conflict('LOCKED', 'This entry was cancelled');
+  invoices(actor: Actor, scope: Scope, q: PageQuery) {
+    const contains = q.search ? { contains: q.search, mode: 'insensitive' as const } : undefined;
+    const where: Prisma.ClientInvoiceWhereInput = { projectId: scope, ...(contains && { OR: [{ party: contains }, { number: contains }, { note: contains }] }) };
+    return this.db.tenant(actor.companyId, async (tx) => {
+      const rows = await tx.clientInvoice.findMany({ where, include: INVOICE, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], ...paging(q) });
+      return { items: rows.map(presentInvoice), total: await tx.clientInvoice.count({ where }), page: q.page, pageSize: q.pageSize };
     });
   }
 
-  receipt(actor: Actor, projectId: string, id: string, attachmentId: string): Promise<StreamableFile> {
-    return this.files.download(actor, { expenseId: id, projectId }, attachmentId, (tx) => this.expense(tx, projectId, id));
-  }
-
-  payments(actor: Actor, projectId: string, q: PageQuery) {
+  saveInvoice(actor: Actor, scope: Scope, id: string | null, dto: InvoiceDto, client: Client) {
     return this.db.tenant(actor.companyId, async (tx) => {
-      const rows = await tx.clientPayment.findMany({
-        where: { projectId }, include: { createdBy: true }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], ...paging(q),
-      });
-      const items = rows.map((p) => ({
-        id: p.id, date: toDay(p.date), amount: p.amount.toFixed(3), note: p.note, by: fullName(p.createdBy), voided: !!p.voidedAt, voidReason: p.voidReason,
-      }));
-      return { items, total: await tx.clientPayment.count({ where: { projectId } }), page: q.page, pageSize: q.pageSize };
+      await this.check(tx, actor, scope, dto.date);
+      const data = {
+        party: dto.party, number: dto.number || null, date: fromDay(dto.date), dueDate: dto.dueDate ? fromDay(dto.dueDate) : null,
+        amount: new Prisma.Decimal(dto.amount), note: dto.note ?? null,
+      };
+      let row = id;
+      let before: object | undefined;
+      if (id) {
+        await this.lock(tx, 'client_invoices', id);
+        const old = await this.invoice(tx, scope, id);
+        if (data.amount.lt(paidOf(old.payments))) throw conflict('BELOW_PAID', 'The amount is less than what was already paid');
+        before = presentInvoice(old);
+        await this.changeLive(tx.clientInvoice.updateMany({ where: { id, voidedAt: null }, data }));
+      } else {
+        row = (await tx.clientInvoice.create({ data: { ...data, companyId: actor.companyId, projectId: scope, createdById: actor.id } })).id;
+      }
+      await audit(tx, actor, client, { action: id ? 'invoices.update' : 'invoices.create', entityType: 'client_invoice', entityId: row!, before, after: dto });
+      return { id: row };
     });
   }
 
-  addPayment(actor: Actor, projectId: string, dto: PaymentDto, client: Client) {
+  async voidInvoice(actor: Actor, scope: Scope, id: string, dto: VoidDto, client: Client): Promise<void> {
+    await this.db.tenant(actor.companyId, async (tx) => {
+      if (scope) await writableProject(tx, scope);
+      await this.lock(tx, 'client_invoices', id);
+      // Money received stays received: its payments are cancelled first, deliberately.
+      if ((await this.invoice(tx, scope, id)).payments.some((p) => !p.voidedAt)) throw conflict('HAS_PAYMENTS', 'Cancel the payments of this invoice first');
+      const cancelled = { voidedAt: new Date(), voidReason: dto.reason };
+      await this.changeLive(tx.clientInvoice.updateMany({ where: { id, voidedAt: null }, data: cancelled }));
+      await tx.moneyDue.updateMany({ where: { invoiceId: id, voidedAt: null, settledOn: null }, data: cancelled });
+      await audit(tx, actor, client, { action: 'invoices.cancel', entityType: 'client_invoice', entityId: id, after: { reason: dto.reason } });
+    });
+  }
+
+  /** Wages are left to the payroll screens, which are limited to people who may see salaries. */
+  payments(actor: Actor, scope: Scope, q: PageQuery) {
+    const where: Prisma.PaymentWhereInput = { projectId: scope, employeeId: null };
     return this.db.tenant(actor.companyId, async (tx) => {
-      await this.check(tx, actor, projectId, dto.date);
-      const row = await tx.clientPayment.create({
-        data: { companyId: actor.companyId, projectId, createdById: actor.id, date: fromDay(dto.date), amount: dto.amount, note: dto.note },
+      const rows = await tx.payment.findMany({ where, include: PAYMENT, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], ...paging(q) });
+      return { items: rows.map(presentPayment), total: await tx.payment.count({ where }), page: q.page, pageSize: q.pageSize };
+    });
+  }
+
+  addPayment(actor: Actor, scope: Scope, dto: PaymentDto, client: Client) {
+    return this.db.tenant(actor.companyId, async (tx) => {
+      await this.check(tx, actor, scope, dto.date);
+      if (dto.expenseId && dto.invoiceId) throw badRequest('INVALID_REFERENCE', 'A payment settles one thing');
+      if (dto.expenseId) {
+        await this.lock(tx, 'expenses', dto.expenseId);
+        this.mustOwe(await this.expense(tx, scope, dto.expenseId), dto.amount);
+      }
+      if (dto.invoiceId) {
+        await this.lock(tx, 'client_invoices', dto.invoiceId);
+        this.mustOwe(await this.invoice(tx, scope, dto.invoiceId), dto.amount);
+      }
+      const out = !!dto.expenseId;
+      const row = await tx.payment.create({
+        data: {
+          companyId: actor.companyId, projectId: scope, createdById: actor.id, direction: out ? 'OUT' : 'IN',
+          category: out ? null : dto.category || (scope ? 'CLIENT' : 'OTHER_REVENUE'), method: dto.method || null,
+          date: fromDay(dto.date), amount: dto.amount, party: dto.party || null, reference: dto.reference || null, note: dto.note ?? null,
+          expenseId: dto.expenseId || null, invoiceId: dto.invoiceId || null,
+        },
       });
-      await audit(tx, actor, client, { action: 'payments.create', entityType: 'client_payment', entityId: row.id, after: dto });
+      await audit(tx, actor, client, { action: 'payments.create', entityType: 'payment', entityId: row.id, after: dto });
       return { id: row.id };
     });
   }
 
-  async voidPayment(actor: Actor, projectId: string, id: string, dto: VoidDto, client: Client): Promise<void> {
+  async voidPayment(actor: Actor, scope: Scope, id: string, dto: VoidDto, client: Client): Promise<void> {
     await this.db.tenant(actor.companyId, async (tx) => {
-      await writableProject(tx, projectId);
-      if (!(await tx.clientPayment.count({ where: { id, projectId } }))) throw notFound();
-      await this.changeLive(tx.clientPayment.updateMany({ where: { id, voidedAt: null }, data: { voidedAt: new Date(), voidReason: dto.reason } }), id);
-      await audit(tx, actor, client, { action: 'payments.cancel', entityType: 'client_payment', entityId: id, after: { reason: dto.reason } });
+      if (scope) await writableProject(tx, scope);
+      const row = await this.payment(tx, scope, id);
+      if (row.dueId) throw conflict('PAID_BY_DUE', 'Undo the cheque or traite on the treasury screen first');
+      await this.changeLive(tx.payment.updateMany({ where: { id, voidedAt: null }, data: { voidedAt: new Date(), voidReason: dto.reason } }));
+      await audit(tx, actor, client, { action: 'payments.cancel', entityType: 'payment', entityId: id, after: { reason: dto.reason } });
     });
   }
 
-  private async check(tx: Tx, actor: Actor, projectId: string, date: string): Promise<void> {
-    await writableProject(tx, projectId);
+  addDocument(actor: Actor, scope: Scope, kind: Kind, id: string, file: Upload | undefined) {
+    return this.files.add(actor, this.owner(scope, kind, id), file, async (tx) => {
+      if (scope) await writableProject(tx, scope);
+      if ((await this.record(tx, scope, kind, id)).voidedAt) throw conflict('LOCKED', 'This entry was cancelled');
+    });
+  }
+
+  document(actor: Actor, scope: Scope, kind: Kind, id: string, attachmentId: string): Promise<StreamableFile> {
+    return this.files.download(actor, this.owner(scope, kind, id), attachmentId, (tx) => this.record(tx, scope, kind, id));
+  }
+
+  private owner(projectId: Scope, kind: Kind, id: string) {
+    return kind === 'expense' ? { expenseId: id, projectId } : kind === 'invoice' ? { invoiceId: id, projectId } : { paymentId: id, projectId };
+  }
+
+  private record(tx: Tx, scope: Scope, kind: Kind, id: string): Promise<{ voidedAt: Date | null }> {
+    return kind === 'expense' ? this.expense(tx, scope, id) : kind === 'invoice' ? this.invoice(tx, scope, id) : this.payment(tx, scope, id);
+  }
+
+  private async check(tx: Tx, actor: Actor, scope: Scope, date: string): Promise<void> {
+    if (scope) await writableProject(tx, scope);
     if (date.slice(0, 10) > addDays(await companyToday(tx, actor.companyId), 1)) throw badRequest('FUTURE_DATE', 'The date is in the future');
   }
 
-  private async expense(tx: Tx, projectId: string, id: string) {
-    const row = await tx.expense.findFirst({ where: { id, projectId }, include: WITH });
+  /** Holds the row so two payments entered at once cannot both fit into the same remainder. */
+  private async lock(tx: Tx, table: 'expenses' | 'client_invoices', id: string): Promise<void> {
+    await tx.$queryRaw`SELECT 1 FROM ${Prisma.raw(table)} WHERE id = ${id}::uuid FOR UPDATE`;
+  }
+
+  private mustOwe(target: { amount: Prisma.Decimal; voidedAt: Date | null; payments: { amount: Prisma.Decimal; voidedAt: Date | null }[] }, amount: string): void {
+    if (target.voidedAt) throw conflict('LOCKED', 'This entry was cancelled');
+    if (target.amount.minus(paidOf(target.payments)).lt(amount)) throw conflict('OVERPAID', 'The payment is more than what is still owed');
+  }
+
+  private async expense(tx: Tx, projectId: Scope, id: string) {
+    const row = await tx.expense.findFirst({ where: { id, projectId }, include: EXPENSE });
+    if (!row) throw notFound();
+    return row;
+  }
+
+  private async invoice(tx: Tx, projectId: Scope, id: string) {
+    const row = await tx.clientInvoice.findFirst({ where: { id, projectId }, include: INVOICE });
+    if (!row) throw notFound();
+    return row;
+  }
+
+  private async payment(tx: Tx, projectId: Scope, id: string) {
+    const row = await tx.payment.findFirst({ where: { id, projectId, employeeId: null } });
     if (!row) throw notFound();
     return row;
   }
 
   /** A cancelled entry stays as it was. */
-  private async changeLive(change: Promise<{ count: number }>, id: string): Promise<string> {
+  private async changeLive(change: Promise<{ count: number }>): Promise<void> {
     if (!(await change).count) throw conflict('LOCKED', 'This entry was cancelled');
-    return id;
   }
 }
+
+type Kind = 'expense' | 'invoice' | 'payment';
 
 @ApiTags('money')
 @ApiBearerAuth()
@@ -190,43 +358,182 @@ export class MoneyController {
   summary(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string) { return this.money.summary(a, p); }
 
   @ProjectPermission('expenses.view') @Get('expenses')
-  list(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Query() q: ExpenseQuery) { return this.money.expenses(a, p, q); }
+  listExpenses(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Query() q: ExpenseQuery) {
+    return this.money.expenses(a, p, q);
+  }
 
   @ProjectPermission('expenses.create') @Post('expenses')
-  create(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Body() dto: ExpenseDto, @ClientInfo() c: Client) {
+  createExpense(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Body() dto: ExpenseDto, @ClientInfo() c: Client) {
     return this.money.saveExpense(a, p, null, dto, c);
   }
 
-  @ProjectPermission('expenses.update') @Patch('expenses/:expenseId')
-  update(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('expenseId', ParseUUIDPipe) id: string, @Body() dto: ExpenseDto, @ClientInfo() c: Client) {
+  @ProjectPermission('expenses.update') @Patch('expenses/:itemId')
+  updateExpense(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('itemId', ParseUUIDPipe) id: string, @Body() dto: ExpenseDto, @ClientInfo() c: Client) {
     return this.money.saveExpense(a, p, id, dto, c);
   }
 
-  @ProjectPermission('expenses.delete') @Post('expenses/:expenseId/cancel') @HttpCode(204)
-  cancel(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('expenseId', ParseUUIDPipe) id: string, @Body() dto: VoidDto, @ClientInfo() c: Client) {
+  @ProjectPermission('expenses.delete') @Post('expenses/:itemId/cancel') @HttpCode(204)
+  cancelExpense(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('itemId', ParseUUIDPipe) id: string, @Body() dto: VoidDto, @ClientInfo() c: Client) {
     return this.money.voidExpense(a, p, id, dto, c);
   }
 
-  @ProjectPermission('expenses.create') @Post('expenses/:expenseId/attachments') @UseInterceptors(fileUpload())
-  upload(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('expenseId', ParseUUIDPipe) id: string, @UploadedFile() file?: Upload) {
-    return this.money.addReceipt(a, p, id, file);
+  @ProjectPermission('expenses.create') @Post('expenses/:itemId/attachments') @UseInterceptors(fileUpload())
+  uploadReceipt(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('itemId', ParseUUIDPipe) id: string, @UploadedFile() file?: Upload) {
+    return this.money.addDocument(a, p, 'expense', id, file);
   }
 
-  @ProjectPermission('expenses.view') @Get('expenses/:expenseId/attachments/:attachmentId')
-  download(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('expenseId', ParseUUIDPipe) id: string, @Param('attachmentId', ParseUUIDPipe) file: string) {
-    return this.money.receipt(a, p, id, file);
+  @ProjectPermission('expenses.view') @Get('expenses/:itemId/attachments/:fileId')
+  receipt(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('itemId', ParseUUIDPipe) id: string, @Param('fileId', ParseUUIDPipe) file: string) {
+    return this.money.document(a, p, 'expense', id, file);
+  }
+
+  @ProjectPermission('invoices.view') @Get('invoices')
+  listInvoices(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Query() q: PageQuery) {
+    return this.money.invoices(a, p, q);
+  }
+
+  @ProjectPermission('invoices.create') @Post('invoices')
+  createInvoice(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Body() dto: InvoiceDto, @ClientInfo() c: Client) {
+    return this.money.saveInvoice(a, p, null, dto, c);
+  }
+
+  @ProjectPermission('invoices.update') @Patch('invoices/:itemId')
+  updateInvoice(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('itemId', ParseUUIDPipe) id: string, @Body() dto: InvoiceDto, @ClientInfo() c: Client) {
+    return this.money.saveInvoice(a, p, id, dto, c);
+  }
+
+  @ProjectPermission('invoices.delete') @Post('invoices/:itemId/cancel') @HttpCode(204)
+  cancelInvoice(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('itemId', ParseUUIDPipe) id: string, @Body() dto: VoidDto, @ClientInfo() c: Client) {
+    return this.money.voidInvoice(a, p, id, dto, c);
+  }
+
+  @ProjectPermission('invoices.create') @Post('invoices/:itemId/attachments') @UseInterceptors(fileUpload())
+  uploadInvoice(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('itemId', ParseUUIDPipe) id: string, @UploadedFile() file?: Upload) {
+    return this.money.addDocument(a, p, 'invoice', id, file);
+  }
+
+  @ProjectPermission('invoices.view') @Get('invoices/:itemId/attachments/:fileId')
+  invoiceDocument(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('itemId', ParseUUIDPipe) id: string, @Param('fileId', ParseUUIDPipe) file: string) {
+    return this.money.document(a, p, 'invoice', id, file);
   }
 
   @ProjectPermission('payments.view') @Get('payments')
-  payments(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Query() q: PageQuery) { return this.money.payments(a, p, q); }
+  listPayments(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Query() q: PageQuery) {
+    return this.money.payments(a, p, q);
+  }
 
   @ProjectPermission('payments.create') @Post('payments')
-  pay(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Body() dto: PaymentDto, @ClientInfo() c: Client) {
+  createPayment(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Body() dto: PaymentDto, @ClientInfo() c: Client) {
     return this.money.addPayment(a, p, dto, c);
   }
 
-  @ProjectPermission('payments.delete') @Post('payments/:paymentId/cancel') @HttpCode(204)
-  cancelPayment(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('paymentId', ParseUUIDPipe) id: string, @Body() dto: VoidDto, @ClientInfo() c: Client) {
+  @ProjectPermission('payments.delete') @Post('payments/:itemId/cancel') @HttpCode(204)
+  cancelPayment(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('itemId', ParseUUIDPipe) id: string, @Body() dto: VoidDto, @ClientInfo() c: Client) {
     return this.money.voidPayment(a, p, id, dto, c);
+  }
+
+  @ProjectPermission('payments.create') @Post('payments/:itemId/attachments') @UseInterceptors(fileUpload())
+  uploadProof(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('itemId', ParseUUIDPipe) id: string, @UploadedFile() file?: Upload) {
+    return this.money.addDocument(a, p, 'payment', id, file);
+  }
+
+  @ProjectPermission('payments.view') @Get('payments/:itemId/attachments/:fileId')
+  proof(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('itemId', ParseUUIDPipe) id: string, @Param('fileId', ParseUUIDPipe) file: string) {
+    return this.money.document(a, p, 'payment', id, file);
+  }
+}
+
+@ApiTags('money')
+@ApiBearerAuth()
+@Controller('finance')
+export class CompanyMoneyController {
+  constructor(private readonly money: MoneyService) {}
+
+  @RequirePermission('payments.view') @Get('summary')
+  summary(@CurrentActor() a: Actor) { return this.money.companySummary(a); }
+
+  @RequirePermission('expenses.view') @Get('expenses')
+  listExpenses(@CurrentActor() a: Actor, @Query() q: ExpenseQuery) {
+    return this.money.expenses(a, null, q);
+  }
+
+  @RequirePermission('expenses.create') @Post('expenses')
+  createExpense(@CurrentActor() a: Actor, @Body() dto: ExpenseDto, @ClientInfo() c: Client) {
+    return this.money.saveExpense(a, null, null, dto, c);
+  }
+
+  @RequirePermission('expenses.update') @Patch('expenses/:itemId')
+  updateExpense(@CurrentActor() a: Actor, @Param('itemId', ParseUUIDPipe) id: string, @Body() dto: ExpenseDto, @ClientInfo() c: Client) {
+    return this.money.saveExpense(a, null, id, dto, c);
+  }
+
+  @RequirePermission('expenses.delete') @Post('expenses/:itemId/cancel') @HttpCode(204)
+  cancelExpense(@CurrentActor() a: Actor, @Param('itemId', ParseUUIDPipe) id: string, @Body() dto: VoidDto, @ClientInfo() c: Client) {
+    return this.money.voidExpense(a, null, id, dto, c);
+  }
+
+  @RequirePermission('expenses.create') @Post('expenses/:itemId/attachments') @UseInterceptors(fileUpload())
+  uploadReceipt(@CurrentActor() a: Actor, @Param('itemId', ParseUUIDPipe) id: string, @UploadedFile() file?: Upload) {
+    return this.money.addDocument(a, null, 'expense', id, file);
+  }
+
+  @RequirePermission('expenses.view') @Get('expenses/:itemId/attachments/:fileId')
+  receipt(@CurrentActor() a: Actor, @Param('itemId', ParseUUIDPipe) id: string, @Param('fileId', ParseUUIDPipe) file: string) {
+    return this.money.document(a, null, 'expense', id, file);
+  }
+
+  @RequirePermission('invoices.view') @Get('invoices')
+  listInvoices(@CurrentActor() a: Actor, @Query() q: PageQuery) {
+    return this.money.invoices(a, null, q);
+  }
+
+  @RequirePermission('invoices.create') @Post('invoices')
+  createInvoice(@CurrentActor() a: Actor, @Body() dto: InvoiceDto, @ClientInfo() c: Client) {
+    return this.money.saveInvoice(a, null, null, dto, c);
+  }
+
+  @RequirePermission('invoices.update') @Patch('invoices/:itemId')
+  updateInvoice(@CurrentActor() a: Actor, @Param('itemId', ParseUUIDPipe) id: string, @Body() dto: InvoiceDto, @ClientInfo() c: Client) {
+    return this.money.saveInvoice(a, null, id, dto, c);
+  }
+
+  @RequirePermission('invoices.delete') @Post('invoices/:itemId/cancel') @HttpCode(204)
+  cancelInvoice(@CurrentActor() a: Actor, @Param('itemId', ParseUUIDPipe) id: string, @Body() dto: VoidDto, @ClientInfo() c: Client) {
+    return this.money.voidInvoice(a, null, id, dto, c);
+  }
+
+  @RequirePermission('invoices.create') @Post('invoices/:itemId/attachments') @UseInterceptors(fileUpload())
+  uploadInvoice(@CurrentActor() a: Actor, @Param('itemId', ParseUUIDPipe) id: string, @UploadedFile() file?: Upload) {
+    return this.money.addDocument(a, null, 'invoice', id, file);
+  }
+
+  @RequirePermission('invoices.view') @Get('invoices/:itemId/attachments/:fileId')
+  invoiceDocument(@CurrentActor() a: Actor, @Param('itemId', ParseUUIDPipe) id: string, @Param('fileId', ParseUUIDPipe) file: string) {
+    return this.money.document(a, null, 'invoice', id, file);
+  }
+
+  @RequirePermission('payments.view') @Get('payments')
+  listPayments(@CurrentActor() a: Actor, @Query() q: PageQuery) {
+    return this.money.payments(a, null, q);
+  }
+
+  @RequirePermission('payments.create') @Post('payments')
+  createPayment(@CurrentActor() a: Actor, @Body() dto: PaymentDto, @ClientInfo() c: Client) {
+    return this.money.addPayment(a, null, dto, c);
+  }
+
+  @RequirePermission('payments.delete') @Post('payments/:itemId/cancel') @HttpCode(204)
+  cancelPayment(@CurrentActor() a: Actor, @Param('itemId', ParseUUIDPipe) id: string, @Body() dto: VoidDto, @ClientInfo() c: Client) {
+    return this.money.voidPayment(a, null, id, dto, c);
+  }
+
+  @RequirePermission('payments.create') @Post('payments/:itemId/attachments') @UseInterceptors(fileUpload())
+  uploadProof(@CurrentActor() a: Actor, @Param('itemId', ParseUUIDPipe) id: string, @UploadedFile() file?: Upload) {
+    return this.money.addDocument(a, null, 'payment', id, file);
+  }
+
+  @RequirePermission('payments.view') @Get('payments/:itemId/attachments/:fileId')
+  proof(@CurrentActor() a: Actor, @Param('itemId', ParseUUIDPipe) id: string, @Param('fileId', ParseUUIDPipe) file: string) {
+    return this.money.document(a, null, 'payment', id, file);
   }
 }

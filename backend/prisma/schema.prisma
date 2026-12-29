@@ -130,6 +130,9 @@ model User {
   moneyDues    MoneyDue[]
   cashBalances CashBalance[]
 
+  payments Payment[]       @relation("Payment_createdBy")
+  invoices ClientInvoice[] @relation("ClientInvoice_createdBy")
+
   @@unique([companyId, id])
   @@index([companyId, status])
   @@map("users")
@@ -283,6 +286,9 @@ model Project {
   clientPayments                ClientPayment[]     @relation("ClientPayment_project")
 
   employeeRates EmployeeRate[]
+
+  payments Payment[]       @relation("Payment_project")
+  invoices ClientInvoice[] @relation("ClientInvoice_project")
 
   @@unique([companyId, reference])
   @@unique([companyId, id])
@@ -586,6 +592,11 @@ model Attachment {
   expenseId    String?      @map("expense_id") @db.Uuid
   expense      Expense?     @relation("Attachment_expense", fields: [companyId, expenseId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
 
+  paymentId String?        @map("payment_id") @db.Uuid
+  payment   Payment?       @relation("Attachment_payment", fields: [companyId, paymentId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  invoiceId String?        @map("invoice_id") @db.Uuid
+  invoice   ClientInvoice? @relation("Attachment_invoice", fields: [companyId, invoiceId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+
   @@index([taskId])
   @@index([reportId])
   @@index([employeeId])
@@ -626,6 +637,8 @@ model Employee {
   payDay                    Int                    @default(6) @map("pay_day")
   rates                     EmployeeRate[]
   wagePayments              WagePayment[]
+
+  payments Payment[] @relation("Payment_employee")
 
   @@unique([companyId, reference])
   @@unique([userId])
@@ -867,7 +880,7 @@ enum ExpenseCategory {
 model Expense {
   id          String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   companyId   String          @map("company_id") @db.Uuid
-  projectId   String          @map("project_id") @db.Uuid
+  projectId   String?         @map("project_id") @db.Uuid
   phaseId     String?         @map("phase_id") @db.Uuid
   date        DateTime        @db.Date
   amount      Decimal         @db.Decimal(18, 3)
@@ -879,10 +892,15 @@ model Expense {
   voidReason  String?         @map("void_reason")
   createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
-  project     Project         @relation("Expense_project", fields: [companyId, projectId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  project     Project?        @relation("Expense_project", fields: [companyId, projectId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
   phase       ProjectPhase?   @relation("Expense_phase", fields: [companyId, phaseId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
   createdBy   User            @relation("Expense_createdBy", fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
   attachments Attachment[]    @relation("Attachment_expense")
+
+  dueDate  DateTime?  @map("due_date") @db.Date
+  number   String?
+  payments Payment[]  @relation("Payment_expense")
+  dues     MoneyDue[] @relation("MoneyDue_expense")
 
   @@unique([companyId, id])
   @@index([projectId, date])
@@ -981,6 +999,13 @@ model MoneyDue {
   company     Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
   createdBy   User         @relation(fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
 
+  expenseId String?        @map("expense_id") @db.Uuid
+  expense   Expense?       @relation("MoneyDue_expense", fields: [companyId, expenseId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  invoiceId String?        @map("invoice_id") @db.Uuid
+  invoice   ClientInvoice? @relation("MoneyDue_invoice", fields: [companyId, invoiceId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  payments  Payment[]      @relation("Payment_due")
+
+  @@unique([companyId, id])
   @@index([companyId, dueDate])
   @@map("money_dues")
 }
@@ -997,4 +1022,91 @@ model CashBalance {
 
   @@index([companyId, createdAt])
   @@map("cash_balances")
+}
+
+enum PaymentDirection {
+  IN
+  OUT
+}
+
+enum IncomeCategory {
+  CLIENT
+  ADVANCE
+  EXTRA
+  OTHER_REVENUE
+  FINANCING
+}
+
+enum PaymentMethod {
+  CASH
+  TRANSFER
+  CHEQUE
+  TRAITE
+  CARD
+  OTHER
+}
+
+/// What a client has been asked to pay. It is not money until a payment says so.
+model ClientInvoice {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String       @map("company_id") @db.Uuid
+  projectId   String?      @map("project_id") @db.Uuid
+  party       String
+  number      String?
+  date        DateTime     @db.Date
+  dueDate     DateTime?    @map("due_date") @db.Date
+  amount      Decimal      @db.Decimal(18, 3)
+  note        String?
+  createdById String       @map("created_by_id") @db.Uuid
+  voidedAt    DateTime?    @map("voided_at") @db.Timestamptz(3)
+  voidReason  String?      @map("void_reason")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  project     Project?     @relation("ClientInvoice_project", fields: [companyId, projectId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  createdBy   User         @relation("ClientInvoice_createdBy", fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  payments    Payment[]    @relation("Payment_invoice")
+  dues        MoneyDue[]   @relation("MoneyDue_invoice")
+  attachments Attachment[] @relation("Attachment_invoice")
+
+  @@unique([companyId, id])
+  @@index([projectId, date])
+  @@map("client_invoices")
+}
+
+/// The single record of money that actually moved. Every balance is computed from it.
+model Payment {
+  id          String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String           @map("company_id") @db.Uuid
+  direction   PaymentDirection
+  category    IncomeCategory?
+  method      PaymentMethod?
+  date        DateTime         @db.Date
+  amount      Decimal          @db.Decimal(18, 3)
+  party       String?
+  reference   String?
+  note        String?
+  projectId   String?          @map("project_id") @db.Uuid
+  expenseId   String?          @map("expense_id") @db.Uuid
+  invoiceId   String?          @map("invoice_id") @db.Uuid
+  employeeId  String?          @map("employee_id") @db.Uuid
+  dueId       String?          @map("due_id") @db.Uuid
+  /// Entered together with its expense, so correcting the expense corrects it too.
+  initial     Boolean          @default(false)
+  createdById String           @map("created_by_id") @db.Uuid
+  voidedAt    DateTime?        @map("voided_at") @db.Timestamptz(3)
+  voidReason  String?          @map("void_reason")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  project     Project?         @relation("Payment_project", fields: [companyId, projectId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  expense     Expense?         @relation("Payment_expense", fields: [companyId, expenseId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  invoice     ClientInvoice?   @relation("Payment_invoice", fields: [companyId, invoiceId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  employee    Employee?        @relation("Payment_employee", fields: [companyId, employeeId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  due         MoneyDue?        @relation("Payment_due", fields: [companyId, dueId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  createdBy   User             @relation("Payment_createdBy", fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  attachments Attachment[]     @relation("Attachment_payment")
+
+  @@unique([companyId, id])
+  @@index([projectId, date])
+  @@index([expenseId])
+  @@index([invoiceId])
+  @@index([employeeId])
+  @@map("payments")
 }
