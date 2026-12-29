@@ -373,6 +373,7 @@
     "URGENT": "Urgente"
   },
   "report": {
+    "more": "Plus de détails",
     "new": "Nouveau rapport",
     "date": "Date du rapport",
     "site": "Chantier",

@@ -96,3 +96,9 @@ mat-card.sum-line { display: flex; flex-direction: row; flex-wrap: wrap; align-i
 .alert-row strong { white-space: nowrap; }
 .alert-row.late { background: var(--ui-bad-soft); }
 .alert-row.late > mat-icon:first-child, .alert-row.late small { color: var(--ui-bad); }
+
+details.more { margin-top: 12px; border-top: 1px solid var(--ui-border); }
+details.more > summary { display: flex; align-items: center; min-height: 48px; cursor: pointer; font-weight: 600; }
+details.more > summary::before { content: '+'; width: 20px; font-size: 1.2rem; }
+details.more[open] > summary::before { content: '−'; }
+details.more[open] > summary { margin-bottom: 8px; }

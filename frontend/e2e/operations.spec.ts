@@ -138,6 +138,7 @@ test('manager plans, tracks a task and submits a daily report', async ({ page })
   await page.getByRole('link', { name: 'New report' }).click();
   await page.getByLabel('Workers present').fill('12');
   await page.getByLabel('Work performed').fill('Trench excavation, 40 m');
+  await page.getByText('More details').click();
   await page.getByRole('button', { name: 'Add line' }).click();
   await page.getByLabel('Description').fill('Concrete C25');
   await page.getByLabel('Quantity').fill('6');
