@@ -8,6 +8,7 @@ import helmet from 'helmet';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import type { Config } from './common/config';
+import { proxyClientIp } from './common/proxy';
 
 /** Builds the application exactly as production runs it; tests use the same function. */
 export async function createApp(config: Config): Promise<NestExpressApplication> {
@@ -17,6 +18,7 @@ export async function createApp(config: Config): Promise<NestExpressApplication>
   app.use(helmet());
   app.use(cookieParser());
   if (config.trustProxy) app.set('trust proxy', 1);
+  if (config.proxySecret) app.use(proxyClientIp(config.proxySecret));
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }));
   app.enableShutdownHooks();

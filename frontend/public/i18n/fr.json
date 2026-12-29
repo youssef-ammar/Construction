@@ -45,7 +45,7 @@
     "to": "Au",
     "project": "Projet"
   },
-  "nav": { "treasury": "Traites et trésorerie", "payroll": "Paie des ouvriers", "materials": "Matériaux", "groupMoney": "Argent", "groupWork": "Espace de travail", "groupDelivery": "Chantiers", "groupPeople": "Équipes", "groupAdmin": "Administration",
+  "nav": { "finance": "Argent de l’entreprise", "treasury": "Traites et trésorerie", "payroll": "Paie des ouvriers", "materials": "Matériaux", "groupMoney": "Argent", "groupWork": "Espace de travail", "groupDelivery": "Chantiers", "groupPeople": "Équipes", "groupAdmin": "Administration",
     "projects": "Projets",
     "users": "Utilisateurs",
     "roles": "Rôles et permissions",
@@ -250,7 +250,7 @@
     "first": "Première page",
     "last": "Dernière page"
   },
-  "errors": {
+  "errors": { "OVERPAID": "Ce montant dépasse le reste dû", "BELOW_PAID": "Le montant ne peut pas être inférieur à ce qui est déjà payé", "HAS_PAYMENTS": "Annulez d’abord ses paiements", "PAID_BY_DUE": "Annulez d’abord le chèque ou la traite dans la trésorerie",
     "INTERNAL_ERROR": "Une erreur est survenue",
     "OFFLINE": "Serveur injoignable",
     "INVALID_CREDENTIALS": "E-mail ou mot de passe incorrect",
@@ -510,7 +510,7 @@
     "new": "Nouveau client",
     "contact": "Contact"
   },
-  "money": {
+  "money": { "totalReceived": "Total encaissé", "ledger": "Encaissements et décaissements", "paidOut": "Décaissements", "toPay": "Reste à payer", "toReceive": "Reste à recevoir", "notInvoiced": "Marché non encore facturé", "invoices": "Factures clients", "addInvoice": "Ajouter une facture", "editInvoice": "Modifier la facture", "invoiceNumber": "Numéro de facture", "client": "Client", "party": "Origine ou bénéficiaire", "dueDate": "Échéance", "paid": "Payé", "outstanding": "Reste", "status": "Statut", "paidNow": "Payé maintenant", "paidFull": "En totalité", "paidNone": "Rien pour le moment", "paidPart": "Ou seulement ce montant", "method": "Mode de paiement", "reference": "Référence", "incomeCategory": "Nature de la recette", "direction": "Entrée ou sortie", "in": "Entrée", "out": "Sortie", "recordPayment": "Enregistrer un paiement", "schedule": "Payer par chèque ou traite", "scheduleIn": "Attendre un chèque ou une traite", "addDocument": "Ajouter un justificatif", "company": "Argent de l’entreprise", "companySubtitle": "Charges générales, recettes hors projet et totaux de l’entreprise.", "generalTotal": "Dépenses générales", "balance": "Solde de l’entreprise", "generalExpenses": "Dépenses générales", "invoiceDate": "Date de facture", "chequeNumber": "Numéro du chèque ou de la traite", "chequeKind": "Type", "status_UNPAID": "Non payée", "status_PARTIAL": "Partiellement payée", "status_PAID": "Payée", "income_CLIENT": "Paiement client", "income_ADVANCE": "Avance", "income_EXTRA": "Paiement supplémentaire", "income_OTHER_REVENUE": "Autre revenu", "income_FINANCING": "Financement", "method_CASH": "Espèces", "method_TRANSFER": "Virement", "method_CHEQUE": "Chèque", "method_TRAITE": "Traite", "method_CARD": "Carte", "method_OTHER": "Autre",
     "where": "Où va votre argent",
     "budget": "Budget",
     "spent": "Dépensé",
@@ -518,8 +518,7 @@
     "used": "Budget consommé",
     "overBudget": "Budget dépassé",
     "received": "Reçu du client",
-    "clientOwes": "Reste à encaisser",
-    "cash": "Reçu moins dépensé",
+    "cash": "Encaissé moins décaissé",
     "expenses": "Dépenses",
     "addExpense": "Ajouter une dépense",
     "payments": "Argent reçu",

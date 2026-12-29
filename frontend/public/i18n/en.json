@@ -45,7 +45,7 @@
     "to": "To",
     "project": "Project"
   },
-  "nav": { "treasury": "Traites & cash", "payroll": "Workers’ pay", "materials": "Materials", "groupMoney": "Money", "groupWork": "Workspace", "groupDelivery": "Delivery", "groupPeople": "People", "groupAdmin": "Administration",
+  "nav": { "finance": "Company money", "treasury": "Traites & cash", "payroll": "Workers’ pay", "materials": "Materials", "groupMoney": "Money", "groupWork": "Workspace", "groupDelivery": "Delivery", "groupPeople": "People", "groupAdmin": "Administration",
     "projects": "Projects",
     "users": "Users",
     "roles": "Roles & permissions",
@@ -250,7 +250,7 @@
     "first": "First page",
     "last": "Last page"
   },
-  "errors": {
+  "errors": { "OVERPAID": "This is more than what is still owed", "BELOW_PAID": "The amount cannot be less than what is already paid", "HAS_PAYMENTS": "Cancel its payments first", "PAID_BY_DUE": "Undo the cheque or traite on the treasury screen first",
     "INTERNAL_ERROR": "Something went wrong",
     "OFFLINE": "The server cannot be reached",
     "INVALID_CREDENTIALS": "Email or password is incorrect",
@@ -510,7 +510,7 @@
     "new": "New client",
     "contact": "Contact person"
   },
-  "money": {
+  "money": { "totalReceived": "Total received", "ledger": "Payments in and out", "paidOut": "Money paid out", "toPay": "Still to pay", "toReceive": "Still to receive", "notInvoiced": "Contract not yet invoiced", "invoices": "Client invoices", "addInvoice": "Add invoice", "editInvoice": "Edit invoice", "invoiceNumber": "Invoice number", "client": "Client", "party": "From or to", "dueDate": "Due date", "paid": "Paid", "outstanding": "Left", "status": "Status", "paidNow": "Paid now", "paidFull": "In full", "paidNone": "Nothing yet", "paidPart": "Or only this much", "method": "Payment method", "reference": "Reference", "incomeCategory": "Kind of income", "direction": "In or out", "in": "In", "out": "Out", "recordPayment": "Record a payment", "schedule": "Pay by cheque or traite", "scheduleIn": "Expect a cheque or traite", "addDocument": "Add document", "company": "Company money", "companySubtitle": "General costs, income without a project, and the company totals.", "generalTotal": "General expenses", "balance": "Company balance", "generalExpenses": "General expenses", "invoiceDate": "Invoice date", "chequeNumber": "Cheque or traite number", "chequeKind": "Type", "status_UNPAID": "Unpaid", "status_PARTIAL": "Partly paid", "status_PAID": "Paid", "income_CLIENT": "Client payment", "income_ADVANCE": "Advance", "income_EXTRA": "Additional payment", "income_OTHER_REVENUE": "Other income", "income_FINANCING": "Financing", "method_CASH": "Cash", "method_TRANSFER": "Bank transfer", "method_CHEQUE": "Cheque", "method_TRAITE": "Traite", "method_CARD": "Card", "method_OTHER": "Other",
     "where": "Where your money goes",
     "budget": "Budget",
     "spent": "Spent",
@@ -518,8 +518,7 @@
     "used": "Budget used",
     "overBudget": "Over budget",
     "received": "Received from client",
-    "clientOwes": "Client still has to pay",
-    "cash": "Received minus spent",
+    "cash": "Received minus paid out",
     "expenses": "Expenses",
     "addExpense": "Add expense",
     "payments": "Money received",

@@ -19,7 +19,7 @@ export async function startHarness() {
   const ownerUrl = process.env.TEST_OWNER_URL!;
   const appUrl = ownerUrl.replace('postgres:postgres@', 'erp_app:erp_app@');
   const storageDir = mkdtempSync(join(tmpdir(), 'erp-storage-'));
-  execFileSync('npx', ['prisma', 'migrate', 'deploy'], { env: { ...process.env, DATABASE_URL: appUrl, MIGRATION_DATABASE_URL: ownerUrl }, stdio: 'pipe' });
+  execFileSync(process.execPath, [require.resolve('prisma/build/index.js'), 'migrate', 'deploy'], { env: { ...process.env, DATABASE_URL: appUrl, MIGRATION_DATABASE_URL: ownerUrl }, stdio: 'pipe' });
   await applyGrants(ownerUrl, appUrl);
   const owner = new PrismaClient({ datasourceUrl: ownerUrl });
   const app: NestExpressApplication = await createApp(

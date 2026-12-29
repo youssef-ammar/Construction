@@ -1,0 +1,55 @@
+name: CI
+on:
+  push: { branches: [deploy] }
+  pull_request:
+permissions: { contents: read }
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run build
+      - run: npm run typecheck
+      - run: npm test
+
+  # Runs the release step twice as a non-superuser owner, which is what a managed database gives.
+  release-on-managed-postgres:
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: postgres }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 20
+    env:
+      MIGRATION_DATABASE_URL: postgresql://owner:owner-password@127.0.0.1:5432/erp
+      DATABASE_URL: postgresql://erp_app:app-password@127.0.0.1:5432/erp
+      SEED_EMAIL: owner@example.com
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: |
+          export PGPASSWORD=postgres
+          psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -c "CREATE ROLE owner LOGIN CREATEDB CREATEROLE BYPASSRLS PASSWORD 'owner-password'" -c "CREATE DATABASE erp OWNER owner"
+        working-directory: .
+      - run: npm ci
+      - run: npm run build
+      - run: npm run release
+      - run: npm run release
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm test -- --watch=false
+      - run: npm run build

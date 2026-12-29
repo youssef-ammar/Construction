@@ -2,12 +2,13 @@ import { Body, Controller, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Post
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { MoneyDue, Prisma } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsDateString, IsIn, IsInt, IsNotEmpty, IsString, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsIn, IsInt, IsNotEmpty, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
 import { RequirePermission } from '../../access/decorators';
 import { audit } from '../../common/audit';
-import { Database } from '../../common/database/database';
+import { Database, Tx } from '../../common/database/database';
 import { addDays, fromDay, toDay } from '../../common/dates';
-import { conflict, notFound } from '../../common/errors';
+import { badRequest, conflict, notFound } from '../../common/errors';
+import { paidOf } from '../money/ledger';
 import { companyToday } from '../../common/lookups';
 import { Actor, Client, ClientInfo, CurrentActor } from '../../common/request';
 import { Optional } from '../../common/validation';
@@ -26,6 +27,10 @@ export class DueDto {
   @Optional() @IsString() @MaxLength(500) note?: string;
   /** The same amount again each following month: a series of traites, or rent. */
   @Optional() @Type(() => Number) @IsInt() @Min(1) @Max(36) months?: number;
+  /** The supplier bill this cheque or traite pays. */
+  @Optional() @IsUUID() expenseId?: string;
+  /** The client invoice it settles. */
+  @Optional() @IsUUID() invoiceId?: string;
 }
 export class SettleDto { @IsDateString() date: string; }
 export class BalanceDto { @Matches(/^-?\d{1,15}(\.\d{1,3})?$/) amount: string; }
@@ -52,12 +57,11 @@ export class TreasuryService {
       const balance = await tx.cashBalance.findFirst({ orderBy: { createdAt: 'desc' } });
       const dues = await tx.moneyDue.findMany({ where: { voidedAt: null }, orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }] });
 
-      // Money recorded as moved since the figure was typed changes it, so it need not be typed again.
+      // Every payment recorded since the figure was typed changes it, so it need not be typed again.
       let available = balance?.amount ?? zero;
       if (balance) {
-        for (const d of dues) if (d.settledAt && d.settledAt > balance.createdAt && d.settledOn! >= balance.date) available = available.plus(signed(d));
-        const wages = await tx.wagePayment.findMany({ where: { voidedAt: null, createdAt: { gt: balance.createdAt }, date: { gte: balance.date } } });
-        available = available.minus(sum(wages.map((w) => w.amount)));
+        const moved = await tx.payment.findMany({ where: { voidedAt: null, createdAt: { gt: balance.createdAt }, date: { gte: balance.date } } });
+        available = moved.reduce((total, p) => (p.direction === 'IN' ? total.plus(p.amount) : total.minus(p.amount)), available);
       }
 
       const payouts = new Map<string, { amount: Prisma.Decimal; workers: number; estimated: boolean }>();
@@ -115,10 +119,16 @@ export class TreasuryService {
   create(actor: Actor, { months = 1, ...dto }: DueDto, client: Client) {
     return this.db.tenant(actor.companyId, async (tx) => {
       const first = dto.dueDate.slice(0, 10);
+      if (dto.expenseId || dto.invoiceId) {
+        if (dto.expenseId && dto.invoiceId) throw badRequest('INVALID_REFERENCE', 'A cheque or traite settles one thing');
+        if (dto.direction !== (dto.expenseId ? 'PAY' : 'RECEIVE') || months !== 1) throw badRequest('INVALID_REFERENCE', 'This does not match what it settles');
+        await this.mustOwe(tx, dto, dto.amount);
+      }
       await tx.moneyDue.createMany({
         data: Array.from({ length: months }, (_, i) => ({
           companyId: actor.companyId, createdById: actor.id, direction: dto.direction, kind: dto.kind, party: dto.party,
           number: dto.number || null, note: dto.note || null, amount: dto.amount, dueDate: fromDay(addMonths(first, i)),
+          expenseId: dto.expenseId ?? null, invoiceId: dto.invoiceId ?? null,
         })),
       });
       await audit(tx, actor, client, { action: 'treasury.create', entityType: 'company', entityId: actor.companyId, after: { ...dto, months } });
@@ -128,14 +138,39 @@ export class TreasuryService {
   /** Paid or received on `date`; `null` puts it back among what is still to come. */
   settle(actor: Actor, id: string, date: string | null, client: Client) {
     return this.db.tenant(actor.companyId, async (tx) => {
-      if (!(await tx.moneyDue.count({ where: { id } }))) throw notFound();
+      const due = await tx.moneyDue.findFirst({ where: { id } });
+      if (!due) throw notFound();
       const { count } = await tx.moneyDue.updateMany({
         where: { id, voidedAt: null, settledOn: date ? null : { not: null } },
         data: { settledOn: date ? fromDay(date) : null, settledAt: date ? new Date() : null },
       });
       if (!count) throw conflict('LOCKED', 'This entry was already changed');
+      if (date) {
+        const bill = due.expenseId || due.invoiceId ? await this.mustOwe(tx, due, due.amount) : null;
+        await tx.payment.create({
+          data: {
+            companyId: actor.companyId, createdById: actor.id, dueId: id, direction: due.direction === 'PAY' ? 'OUT' : 'IN',
+            method: due.kind, date: fromDay(date), amount: due.amount, party: due.party, reference: due.number, note: due.note,
+            projectId: bill?.projectId ?? null, expenseId: due.expenseId, invoiceId: due.invoiceId,
+          },
+        });
+      } else {
+        await tx.payment.updateMany({ where: { dueId: id, voidedAt: null }, data: { voidedAt: new Date(), voidReason: 'Not paid after all' } });
+      }
       await audit(tx, actor, client, { action: date ? 'treasury.settle' : 'treasury.reopen', entityType: 'company', entityId: actor.companyId, after: { dueId: id, date } });
     });
+  }
+
+  /** The bill or invoice, locked, provided this much is still owed on it. */
+  private async mustOwe(tx: Tx, link: { expenseId?: string | null; invoiceId?: string | null }, amount: Prisma.Decimal | string) {
+    const table = link.expenseId ? 'expenses' : 'client_invoices';
+    const id = (link.expenseId ?? link.invoiceId)!;
+    await tx.$queryRaw`SELECT 1 FROM ${Prisma.raw(table)} WHERE id = ${id}::uuid FOR UPDATE`;
+    const query = { where: { id, voidedAt: null }, include: { payments: true } };
+    const row = link.expenseId ? await tx.expense.findFirst(query) : await tx.clientInvoice.findFirst(query);
+    if (!row) throw conflict('LOCKED', 'This entry was cancelled');
+    if (row.amount.minus(paidOf(row.payments)).lt(amount)) throw conflict('OVERPAID', 'The payment is more than what is still owed');
+    return row;
   }
 
   cancel(actor: Actor, id: string, dto: VoidDto, client: Client) {

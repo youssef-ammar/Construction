@@ -89,18 +89,26 @@ export interface ClientRecord { id: string; name: string; contactName: string | 
 
 export const EXPENSE_CATEGORIES = ['MATERIALS', 'LABOUR', 'EQUIPMENT', 'SUBCONTRACTOR', 'TRANSPORT', 'OTHER'] as const;
 export interface MoneySummary {
-  currency: string; budget: string; spent: string; remaining: string; contractValue: string; received: string; clientOwes: string; cashBalance: string;
+  currency: string; budget: string; spent: string; remaining: string; contractValue: string; received: string; paidOut: string; cashBalance: string;
+  toPay: string; toReceive: string; notInvoiced: string;
   byCategory: { category: string; total: string }[];
   byPhase: { phase: string | null; total: string }[];
   byMonth: { month: string; total: string }[];
   phases: { id: string; name: string }[];
   unpriced: { days: number; employees: string[] };
 }
-export interface Expense {
-  id: string; date: string; amount: string; category: string; phaseId: string | null; phase: string | null; payee: string | null; note: string | null;
-  by: string; voided: boolean; voidReason: string | null; attachments: FileRef[];
+export const INCOME_CATEGORIES = ['CLIENT', 'ADVANCE', 'EXTRA', 'OTHER_REVENUE', 'FINANCING'] as const;
+export const PAYMENT_METHODS = ['CASH', 'TRANSFER', 'CHEQUE', 'TRAITE', 'CARD', 'OTHER'] as const;
+export interface CompanyMoney { currency: string; received: string; paidOut: string; balance: string; toPay: string; toReceive: string; general: string }
+interface Settled { paid: string; outstanding: string; status: 'UNPAID' | 'PARTIAL' | 'PAID' }
+interface Entry { id: string; date: string; amount: string; note: string | null; by: string; voided: boolean; voidReason: string | null; attachments: FileRef[] }
+export interface Expense extends Entry, Settled {
+  category: string; phaseId: string | null; phase: string | null; payee: string | null; number: string | null; dueDate: string | null;
 }
-export interface Payment { id: string; date: string; amount: string; note: string | null; by: string; voided: boolean; voidReason: string | null }
+export interface Invoice extends Entry, Settled { party: string; number: string | null; dueDate: string | null }
+export interface Payment extends Entry {
+  direction: 'IN' | 'OUT'; category: string | null; method: string | null; party: string | null; reference: string | null; fromDue: boolean;
+}
 
 export interface PayAccount {
   id: string; reference: string; name: string; position: string | null; active: boolean; frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY'; payDay: number; dailyRate: string;

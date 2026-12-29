@@ -67,7 +67,7 @@ export class DashboardService {
       const names = new Map(projects.map((p) => [p.id, p.name]));
       const funded = projects.filter((p) => actor.access.can('projects.view_financials', p.id));
       const fundedIds = funded.map((p) => p.id);
-      const [lines, payments] = await Promise.all([spending(tx, fundedIds), tx.clientPayment.findMany({ where: { projectId: { in: fundedIds }, voidedAt: null } })]);
+      const [lines, payments] = await Promise.all([spending(tx, fundedIds), tx.payment.findMany({ where: { projectId: { in: fundedIds }, direction: 'IN', voidedAt: null } })]);
       const money = funded.map((p) => ({
         id: p.id, name: p.name, currency: p.currency, budget: p.initialBudget.toFixed(3),
         spent: sum(lines.filter((l) => l.projectId === p.id).map((l) => l.amount)).toFixed(3),

@@ -12,7 +12,7 @@ import { ErrorFilter } from './common/errors';
 import { Mailer } from './common/mail';
 import { Storage } from './common/storage';
 import { Attachments } from './common/attachments';
-import { MoneyController, MoneyService } from './modules/money/money';
+import { CompanyMoneyController, MoneyController, MoneyService } from './modules/money/money';
 import { PayrollController, PayrollService } from './modules/payroll/payroll';
 import { TreasuryController, TreasuryService } from './modules/treasury/treasury';
 import { DailyReportsController, DailyReportsService } from './modules/daily-reports/daily-reports';
@@ -57,12 +57,12 @@ export class AppModule {
             level: process.env.LOG_LEVEL ?? 'info',
             genReqId: () => randomUUID(),
             // Credentials must never reach the logs.
-            redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+            redact: ['req.headers.authorization', 'req.headers.cookie', 'req.headers["x-erp-proxy-secret"]', 'res.headers["set-cookie"]'],
           },
         }),
       ],
       controllers: [HealthController, AuthController, UsersController, RolesController, CompanyController, ProjectsController, AuditController, PlatformController,
-        PlanningController, TasksController, DailyReportsController, EmployeesController, TimeController, DashboardController, MoneyController, PayrollController, TreasuryController],
+        PlanningController, TasksController, DailyReportsController, EmployeesController, TimeController, DashboardController, MoneyController, CompanyMoneyController, PayrollController, TreasuryController],
       providers: [
         { provide: CONFIG, useValue: config },
         { provide: APP_GUARD, useClass: ThrottlerGuard },

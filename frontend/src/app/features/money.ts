@@ -6,10 +6,10 @@ import { RouterLink } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../core/auth.service';
-import { EXPENSE_CATEGORIES, Expense, MoneySummary, Payment } from '../core/operations';
+import { CompanyMoney, EXPENSE_CATEGORIES, Expense, INCOME_CATEGORIES, Invoice, MoneySummary, PAYMENT_METHODS, Payment } from '../core/operations';
 import { BarChart } from '../shared/bar-chart';
 import { Column, DataTable, Fetched, Paged, RowAction, actor, downloader } from '../shared/data';
-import { formOpener } from '../shared/form-dialog';
+import { Field, formOpener } from '../shared/form-dialog';
 import { UI } from '../shared/material';
 import { MoneyPipe } from '../shared/money.pipe';
 import { PagedList } from '../shared/paged-list';
@@ -17,39 +17,46 @@ import { Ring } from '../shared/ring';
 
 const req = [Validators.required];
 /** Up to three decimals (millimes). A comma works as the decimal mark. */
-const amount = [Validators.required, Validators.pattern(/^\s*\d{1,15}([.,]\d{1,3})?\s*$/)];
+const pattern = Validators.pattern(/^\s*\d{1,15}([.,]\d{1,3})?\s*$/);
+const amount = [Validators.required, pattern];
 const today = () => new Intl.DateTimeFormat('en-CA').format(new Date());
-const normalised = (v: Record<string, unknown>) => ({ ...v, amount: String(v['amount']).trim().replace(',', '.') });
+const decimal = (v: unknown) => String(v).trim().replace(',', '.');
+const normalised = (v: Record<string, unknown>) => ({ ...v, amount: decimal(v['amount']) });
+/** Status codes the stylesheet already colours. */
+const TONE = { PAID: 'ACTIVE', PARTIAL: 'PENDING', UNPAID: 'DELAYED' } as const;
+const methodField = (): Field => ({ name: 'method', label: 'money.method', type: 'select', value: '',
+  options: [{ value: '', labelKey: 'common.none' }, ...PAYMENT_METHODS.map((m) => ({ value: m, labelKey: `money.method_${m}` }))] });
 
+/** The money of one project or, without `projectId`, of the company outside any project. */
 @Component({
   selector: 'app-money',
   imports: [...UI, RouterLink, MoneyPipe, BarChart, DataTable, Paged, Ring],
   template: `
-    <app-state [loading]="summary.loading() && !summary.data()" [error]="summary.error()" (retry)="summary.load()" />
-    @if (summary.data(); as m) {
-      @if (used(); as u) {
-        <mat-card appearance="outlined" class="burn mb-4">
-          <app-ring [value]="u.percent" [label]="'money.used' | translate" />
-          <div class="min-w-0">
-            <div class="burn-label">{{ 'money.spent' | translate }}</div>
-            <div class="burn-figure">{{ m.spent | money: m.currency }}</div>
-            <div class="burn-of">{{ 'money.budget' | translate }} · {{ m.budget | money: m.currency }}</div>
-          </div>
-        </mat-card>
-      }
-      <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
-        <div class="tile"><span class="icon-tile"><mat-icon>account_balance_wallet</mat-icon></span><span class="muted">{{ 'money.budget' | translate }}</span><b>{{ m.budget | money: m.currency }}</b></div>
-        <div class="tile" data-status="PENDING"><span class="icon-tile"><mat-icon>shopping_cart</mat-icon></span><span class="muted">{{ 'money.spent' | translate }}</span><b>{{ m.spent | money: m.currency }}</b></div>
-        <div class="tile" [attr.data-status]="m.remaining.startsWith('-') ? 'DELAYED' : 'ACTIVE'"><span class="icon-tile"><mat-icon>savings</mat-icon></span><span class="muted">{{ 'money.remaining' | translate }}</span>
-          <b [class.error-text]="m.remaining.startsWith('-')">{{ m.remaining | money: m.currency }}</b></div>
-        <div class="tile" data-status="ACTIVE"><span class="icon-tile"><mat-icon>south_west</mat-icon></span><span class="muted">{{ 'money.received' | translate }}</span><b>{{ m.received | money: m.currency }}</b></div>
-        @if (m.contractValue !== '0.000') {
-          <div class="tile"><span class="icon-tile"><mat-icon>request_quote</mat-icon></span><span class="muted">{{ 'money.clientOwes' | translate }}</span><b>{{ m.clientOwes | money: m.currency }}</b></div>
+    @if (projectId()) {
+      <app-state [loading]="summary.loading() && !summary.data()" [error]="summary.error()" (retry)="summary.load()" />
+      @if (summary.data(); as m) {
+        @if (used(); as u) {
+          <mat-card appearance="outlined" class="burn mb-4">
+            <app-ring [value]="u.percent" [label]="'money.used' | translate" />
+            <div class="min-w-0">
+              <div class="burn-label">{{ 'money.spent' | translate }}</div>
+              <div class="burn-figure">{{ m.spent | money: m.currency }}</div>
+              <div class="burn-of">{{ 'money.budget' | translate }} · {{ m.budget | money: m.currency }}</div>
+            </div>
+          </mat-card>
         }
-        <div class="tile" [attr.data-status]="m.cashBalance.startsWith('-') ? 'DELAYED' : null"><span class="icon-tile"><mat-icon>payments</mat-icon></span><span class="muted">{{ 'money.cash' | translate }}</span>
-          <b [class.error-text]="m.cashBalance.startsWith('-')">{{ m.cashBalance | money: m.currency }}</b></div>
-      </div>
+      }
+    } @else {
+      <app-state [loading]="company.loading() && !company.data()" [error]="company.error()" (retry)="company.load()" />
+    }
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+      @for (t of tiles(); track t.label) {
+        <div class="tile" [attr.data-status]="t.tone"><span class="icon-tile"><mat-icon>{{ t.icon }}</mat-icon></span><span class="muted">{{ t.label | translate }}</span>
+          <b [class.error-text]="t.value.startsWith('-')">{{ t.value | money: currency() }}</b></div>
+      }
+    </div>
 
+    @if (projectId() && summary.data(); as m) {
       @if (m.unpriced.days) {
         <p class="notice mt-4" role="alert">
           <mat-icon aria-hidden="true">warning</mat-icon>
@@ -57,7 +64,6 @@ const normalised = (v: Record<string, unknown>) => ({ ...v, amount: String(v['am
           <a class="font-semibold underline" routerLink="/workforce">{{ 'nav.workforce' | translate }}</a>
         </p>
       }
-
       @if (m.byCategory.length) {
         <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           @for (chart of charts(); track chart.title) {
@@ -71,22 +77,30 @@ const normalised = (v: Record<string, unknown>) => ({ ...v, amount: String(v['am
     }
 
     <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
-      <h2 class="section m-0">{{ 'money.expenses' | translate }}</h2>
+      <h2 class="section m-0">{{ (projectId() ? 'money.expenses' : 'money.generalExpenses') | translate }}</h2>
       @if (can('expenses.create')) { <button mat-flat-button type="button" (click)="expense(null)"><mat-icon>add</mat-icon>{{ 'money.addExpense' | translate }}</button> }
     </div>
     <app-paged [list]="expenses"><app-table [rows]="expenses.items()" [columns]="expenseColumns" [actions]="expenseActions" /></app-paged>
     <input #file type="file" accept="image/*,.pdf" hidden (change)="upload(file)" />
 
+    @if (can('invoices.view')) {
+      <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
+        <h2 class="section m-0">{{ 'money.invoices' | translate }}</h2>
+        @if (can('invoices.create')) { <button mat-stroked-button type="button" (click)="invoice(null)"><mat-icon>add</mat-icon>{{ 'money.addInvoice' | translate }}</button> }
+      </div>
+      <app-paged [list]="invoices"><app-table [rows]="invoices.items()" [columns]="invoiceColumns" [actions]="invoiceActions" /></app-paged>
+    }
+
     @if (can('payments.view')) {
       <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
-        <h2 class="section m-0">{{ 'money.payments' | translate }}</h2>
-        @if (can('payments.create')) { <button mat-stroked-button type="button" (click)="payment()"><mat-icon>add</mat-icon>{{ 'money.addPayment' | translate }}</button> }
+        <h2 class="section m-0">{{ 'money.ledger' | translate }}</h2>
+        @if (can('payments.create')) { <button mat-stroked-button type="button" (click)="receive()"><mat-icon>add</mat-icon>{{ 'money.addPayment' | translate }}</button> }
       </div>
       <app-paged [list]="payments" [searchable]="false"><app-table [rows]="payments.items()" [columns]="paymentColumns" [actions]="paymentActions" /></app-paged>
     }`,
 })
 export class MoneyView implements OnInit {
-  readonly projectId = input.required<string>();
+  readonly projectId = input<string>();
   private readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly translate = inject(TranslateService);
@@ -96,8 +110,33 @@ export class MoneyView implements OnInit {
   private readonly lang = toSignal(this.translate.onLangChange);
   private readonly uploadTarget = signal('');
   readonly summary = new Fetched<MoneySummary>(() => `${this.url()}/money`);
+  readonly company = new Fetched<CompanyMoney>(() => `${this.url()}/summary`);
   readonly expenses = new PagedList<Expense>(() => `${this.url()}/expenses`);
+  readonly invoices = new PagedList<Invoice>(() => `${this.url()}/invoices`);
   readonly payments = new PagedList<Payment>(() => `${this.url()}/payments`);
+
+  readonly currency = computed(() => (this.projectId() ? this.summary.data()?.currency : this.company.data()?.currency) ?? 'TND');
+
+  readonly tiles = computed(() => {
+    const tile = (label: string, value: string, icon: string, tone: string | null = null) => ({ label: `money.${label}`, value, icon, tone });
+    if (!this.projectId()) {
+      const c = this.company.data();
+      return c ? [
+        tile('balance', c.balance, 'account_balance', c.balance.startsWith('-') ? 'DELAYED' : 'ACTIVE'),
+        tile('totalReceived', c.received, 'south_west'), tile('paidOut', c.paidOut, 'north_east'),
+        tile('toReceive', c.toReceive, 'hourglass_top'), tile('toPay', c.toPay, 'schedule', 'PENDING'), tile('generalTotal', c.general, 'business'),
+      ] : [];
+    }
+    const m = this.summary.data();
+    return m ? [
+      tile('budget', m.budget, 'account_balance_wallet'), tile('spent', m.spent, 'shopping_cart', 'PENDING'),
+      tile('remaining', m.remaining, 'savings', m.remaining.startsWith('-') ? 'DELAYED' : 'ACTIVE'),
+      tile('received', m.received, 'south_west', 'ACTIVE'), tile('paidOut', m.paidOut, 'north_east'),
+      tile('cash', m.cashBalance, 'payments', m.cashBalance.startsWith('-') ? 'DELAYED' : null),
+      tile('toReceive', m.toReceive, 'hourglass_top'), tile('toPay', m.toPay, 'schedule', 'PENDING'),
+      ...(m.contractValue !== '0.000' ? [tile('notInvoiced', m.notInvoiced, 'request_quote')] : []),
+    ] : [];
+  });
 
   /** Numbers are for bar lengths only; every figure that is read comes from the server's decimals. */
   readonly charts = computed(() => {
@@ -123,32 +162,54 @@ export class MoneyView implements OnInit {
 
   readonly expenseColumns: Column<Expense>[] = [
     { label: 'common.date', value: (e) => e.date },
+    { label: 'money.payee', value: (e) => [e.payee, e.number].filter(Boolean).join(' · ') || null },
+    { label: 'money.category', value: (e) => [this.word(`expenseCategory.${e.category}`), e.phase].filter(Boolean).join(' · ') },
     { label: 'money.amount', value: (e) => this.show(e.amount) },
-    { label: 'money.category', value: (e) => this.word(`expenseCategory.${e.category}`) },
-    { label: 'money.payee', value: (e) => e.payee },
-    { label: 'tasks.phase', value: (e) => e.phase },
+    { label: 'money.outstanding', value: (e) => (e.voided ? '' : this.show(e.outstanding)) },
+    { label: 'money.status', value: (e) => this.state(e), badge: (e) => (e.voided ? 'CANCELLED' : TONE[e.status]) },
     { label: 'common.note', value: (e) => this.cancelled(e) || e.note },
-    { label: 'money.receipts', value: (e) => e.attachments.length || '' },
   ];
   readonly expenseActions: RowAction<Expense>[] = [
+    { icon: 'price_check', label: 'money.recordPayment', show: (e) => this.owes(e) && this.can('payments.create'), run: (e) => void this.settle('expenseId', e) },
+    { icon: 'event', label: 'money.schedule', show: (e) => this.owes(e) && this.auth.can('payments.create'), run: (e) => void this.schedule('expenseId', e, e.payee) },
     { icon: 'edit', label: 'common.edit', show: (e) => !e.voided && this.can('expenses.update'), run: (e) => void this.expense(e) },
-    { icon: 'add_a_photo', label: 'money.addReceipt', show: (e) => !e.voided && this.can('expenses.create'), run: (e) => this.pickFile(e.id) },
-    { icon: 'download', label: 'common.download', show: (e) => !!e.attachments.length, run: (e) => this.receipts(e) },
+    { icon: 'add_a_photo', label: 'money.addReceipt', show: (e) => !e.voided && this.can('expenses.create'), run: (e) => this.pickFile(`expenses/${e.id}`) },
+    { icon: 'download', label: 'common.download', show: (e) => !!e.attachments.length, run: (e) => this.documents(`expenses/${e.id}`, e) },
     { icon: 'block', label: 'money.cancelEntry', show: (e) => !e.voided && this.can('expenses.delete'), run: (e) => void this.cancel(`expenses/${e.id}`) },
+  ];
+  readonly invoiceColumns: Column<Invoice>[] = [
+    { label: 'common.date', value: (i) => i.date },
+    { label: 'money.client', value: (i) => [i.party, i.number].filter(Boolean).join(' · ') },
+    { label: 'money.amount', value: (i) => this.show(i.amount) },
+    { label: 'money.outstanding', value: (i) => (i.voided ? '' : this.show(i.outstanding)) },
+    { label: 'money.status', value: (i) => this.state(i), badge: (i) => (i.voided ? 'CANCELLED' : TONE[i.status]) },
+    { label: 'common.note', value: (i) => this.cancelled(i) || i.note },
+  ];
+  readonly invoiceActions: RowAction<Invoice>[] = [
+    { icon: 'price_check', label: 'money.recordPayment', show: (i) => this.owes(i) && this.can('payments.create'), run: (i) => void this.settle('invoiceId', i) },
+    { icon: 'event', label: 'money.scheduleIn', show: (i) => this.owes(i) && this.auth.can('payments.create'), run: (i) => void this.schedule('invoiceId', i, i.party) },
+    { icon: 'edit', label: 'common.edit', show: (i) => !i.voided && this.can('invoices.update'), run: (i) => void this.invoice(i) },
+    { icon: 'upload_file', label: 'money.addDocument', show: (i) => !i.voided && this.can('invoices.create'), run: (i) => this.pickFile(`invoices/${i.id}`) },
+    { icon: 'download', label: 'common.download', show: (i) => !!i.attachments.length, run: (i) => this.documents(`invoices/${i.id}`, i) },
+    { icon: 'block', label: 'money.cancelEntry', show: (i) => !i.voided && this.can('invoices.delete'), run: (i) => void this.cancel(`invoices/${i.id}`) },
   ];
   readonly paymentColumns: Column<Payment>[] = [
     { label: 'common.date', value: (p) => p.date },
+    { label: 'money.direction', value: (p) => this.word(p.direction === 'IN' ? 'money.in' : 'money.out') },
     { label: 'money.amount', value: (p) => this.show(p.amount) },
+    { label: 'money.party', value: (p) => p.party },
+    { label: 'money.method', value: (p) => (p.method ? this.word(`money.method_${p.method}`) : null) },
+    { label: 'money.reference', value: (p) => p.reference },
     { label: 'common.note', value: (p) => this.cancelled(p) || p.note },
   ];
   readonly paymentActions: RowAction<Payment>[] = [
-    { icon: 'block', label: 'money.cancelEntry', show: (p) => !p.voided && this.can('payments.delete'), run: (p) => void this.cancel(`payments/${p.id}`) },
+    { icon: 'upload_file', label: 'money.addDocument', show: (p) => !p.voided && this.can('payments.create'), run: (p) => this.pickFile(`payments/${p.id}`) },
+    { icon: 'download', label: 'common.download', show: (p) => !!p.attachments.length, run: (p) => this.documents(`payments/${p.id}`, p) },
+    { icon: 'block', label: 'money.cancelEntry', show: (p) => !p.voided && !p.fromDue && this.can('payments.delete'), run: (p) => void this.cancel(`payments/${p.id}`) },
   ];
 
   ngOnInit(): void {
-    void this.summary.load();
-    this.expenses.reload();
-    if (this.can('payments.view')) this.payments.reload();
+    this.refresh();
   }
 
   can(permission: string): boolean {
@@ -157,32 +218,94 @@ export class MoneyView implements OnInit {
 
   async expense(e: Expense | null): Promise<void> {
     const phases = this.summary.data()?.phases ?? [];
+    const paying: Field[] = e ? [] : [
+      { name: 'paidNow', label: 'money.paidNow', type: 'select', value: 'FULL', options: [{ value: 'FULL', labelKey: 'money.paidFull' }, { value: 'NONE', labelKey: 'money.paidNone' }] },
+      { name: 'paidPart', label: 'money.paidPart', validators: [pattern] },
+      methodField(),
+    ];
     const saved = await this.form({
       title: e ? 'common.edit' : 'money.addExpense',
       fields: [
         { name: 'amount', label: 'money.amount', value: e?.amount, validators: amount },
         { name: 'date', label: 'common.date', type: 'date', value: e?.date ?? today(), validators: req },
-        { name: 'category', label: 'money.category', type: 'select', value: e?.category ?? 'MATERIALS', validators: req,
+        { name: 'category', label: 'money.category', type: 'select', value: e?.category ?? (this.projectId() ? 'MATERIALS' : 'OTHER'), validators: req,
           options: EXPENSE_CATEGORIES.map((c) => ({ value: c, labelKey: `expenseCategory.${c}` })) },
-        { name: 'phaseId', label: 'tasks.phase', type: 'select', value: e?.phaseId ?? '',
-          options: [{ value: '', labelKey: 'common.none' }, ...phases.map((p) => ({ value: p.id, label: p.name }))] },
+        ...(this.projectId() ? [{ name: 'phaseId', label: 'tasks.phase', type: 'select' as const, value: e?.phaseId ?? '',
+          options: [{ value: '', labelKey: 'common.none' }, ...phases.map((p) => ({ value: p.id, label: p.name }))] }] : []),
+        ...paying,
         { name: 'payee', label: 'money.payee', value: e?.payee, wide: true },
+        { name: 'number', label: 'money.invoiceNumber', value: e?.number },
+        { name: 'dueDate', label: 'money.dueDate', type: 'date', value: e?.dueDate },
         { name: 'note', label: 'common.note', type: 'textarea', value: e?.note, wide: true },
       ],
-      save: (v) => firstValueFrom(e ? this.http.patch(`${this.url()}/expenses/${e.id}`, normalised(v)) : this.http.post(`${this.url()}/expenses`, normalised(v))),
+      save: (v) => {
+        const { paidNow, paidPart, ...rest } = normalised(v) as Record<string, unknown>;
+        const part = paidPart ? decimal(paidPart) : '';
+        const paidAmount = part || (paidNow === 'FULL' ? (rest['amount'] as string) : undefined);
+        const body = e ? rest : { ...rest, paidAmount };
+        return firstValueFrom(e ? this.http.patch(`${this.url()}/expenses/${e.id}`, body) : this.http.post(`${this.url()}/expenses`, body));
+      },
     });
     if (saved) this.refresh();
   }
 
-  async payment(): Promise<void> {
+  async invoice(i: Invoice | null): Promise<void> {
     const saved = await this.form({
-      title: 'money.addPayment',
+      title: i ? 'money.editInvoice' : 'money.addInvoice',
       fields: [
-        { name: 'amount', label: 'money.amount', validators: amount },
+        { name: 'party', label: 'money.client', value: i?.party, validators: req, wide: true },
+        { name: 'amount', label: 'money.amount', value: i?.amount, validators: amount },
+        { name: 'number', label: 'money.invoiceNumber', value: i?.number },
+        { name: 'date', label: 'money.invoiceDate', type: 'date', value: i?.date ?? today(), validators: req },
+        { name: 'dueDate', label: 'money.dueDate', type: 'date', value: i?.dueDate },
+        { name: 'note', label: 'common.note', type: 'textarea', value: i?.note, wide: true },
+      ],
+      save: (v) => firstValueFrom(i ? this.http.patch(`${this.url()}/invoices/${i.id}`, normalised(v)) : this.http.post(`${this.url()}/invoices`, normalised(v))),
+    });
+    if (saved) this.refresh();
+  }
+
+  /** Money received that settles no invoice: an advance, other income, financing. */
+  async receive(): Promise<void> {
+    await this.pay('money.addPayment', '', [
+      { name: 'category', label: 'money.incomeCategory', type: 'select', value: this.projectId() ? 'CLIENT' : 'OTHER_REVENUE', validators: req,
+        options: INCOME_CATEGORIES.map((c) => ({ value: c, labelKey: `money.income_${c}` })) },
+      { name: 'party', label: 'money.party' },
+    ], {});
+  }
+
+  async settle(link: 'expenseId' | 'invoiceId', row: Expense | Invoice): Promise<void> {
+    await this.pay('money.recordPayment', row.outstanding, [], { [link]: row.id });
+  }
+
+  private async pay(title: string, value: string, extra: Field[], link: Record<string, string>): Promise<void> {
+    const saved = await this.form({
+      title,
+      fields: [
+        { name: 'amount', label: 'money.amount', value, validators: amount },
         { name: 'date', label: 'common.date', type: 'date', value: today(), validators: req },
+        ...extra,
+        methodField(),
+        { name: 'reference', label: 'money.reference' },
         { name: 'note', label: 'common.note', type: 'textarea', wide: true },
       ],
-      save: (v) => firstValueFrom(this.http.post(`${this.url()}/payments`, normalised(v))),
+      save: (v) => firstValueFrom(this.http.post(`${this.url()}/payments`, { ...normalised(v), ...link })),
+    });
+    if (saved) this.refresh();
+  }
+
+  async schedule(link: 'expenseId' | 'invoiceId', row: Expense | Invoice, party: string | null): Promise<void> {
+    const out = link === 'expenseId';
+    const saved = await this.form({
+      title: out ? 'money.schedule' : 'money.scheduleIn',
+      fields: [
+        { name: 'kind', label: 'money.chequeKind', type: 'select', value: 'CHEQUE', validators: req, options: ['CHEQUE', 'TRAITE'].map((v) => ({ value: v, labelKey: `treasury.kind_${v}` })) },
+        { name: 'number', label: 'money.chequeNumber' },
+        { name: 'amount', label: 'money.amount', value: row.outstanding, validators: amount },
+        { name: 'dueDate', label: 'money.dueDate', type: 'date', value: row.dueDate ?? today(), validators: req },
+        { name: 'party', label: 'money.party', value: party, validators: req, wide: true },
+      ],
+      save: (v) => firstValueFrom(this.http.post('/api/v1/treasury/dues', { ...normalised(v), direction: out ? 'PAY' : 'RECEIVE', [link]: row.id })),
     });
     if (saved) this.refresh();
   }
@@ -193,16 +316,16 @@ export class MoneyView implements OnInit {
     const body = new FormData();
     body.append('file', file);
     element.value = '';
-    await this.act(() => firstValueFrom(this.http.post(`${this.url()}/expenses/${this.uploadTarget()}/attachments`, body)), () => this.expenses.reload());
+    await this.act(() => firstValueFrom(this.http.post(`${this.url()}/${this.uploadTarget()}/attachments`, body)), () => this.refresh());
   }
 
-  private pickFile(expenseId: string): void {
-    this.uploadTarget.set(expenseId);
+  private pickFile(path: string): void {
+    this.uploadTarget.set(path);
     document.querySelector<HTMLInputElement>('app-money input[type=file]')?.click();
   }
 
-  private receipts(e: Expense): void {
-    for (const f of e.attachments) void this.download(`${this.url()}/expenses/${e.id}/attachments/${f.id}`, f.name);
+  private documents(path: string, row: { attachments: { id: string; name: string }[] }): void {
+    for (const f of row.attachments) void this.download(`${this.url()}/${path}/attachments/${f.id}`, f.name);
   }
 
   private async cancel(path: string): Promise<void> {
@@ -215,13 +338,25 @@ export class MoneyView implements OnInit {
   }
 
   private refresh(): void {
-    void this.summary.load();
+    if (this.projectId()) void this.summary.load();
+    else if (this.can('payments.view')) void this.company.load();
     this.expenses.reload();
+    if (this.can('invoices.view')) this.invoices.reload();
     if (this.can('payments.view')) this.payments.reload();
   }
 
+  private state(row: Expense | Invoice): string {
+    if (row.voided) return this.word('money.cancelled');
+    const due = row.status !== 'PAID' && row.dueDate ? ` · ${row.dueDate}` : '';
+    return this.word(`money.status_${row.status}`) + due;
+  }
+
+  private owes(row: { voided: boolean; status: string }): boolean {
+    return !row.voided && row.status !== 'PAID';
+  }
+
   private show(value: string): string {
-    return this.formatted.transform(value, this.summary.data()?.currency ?? 'TND');
+    return this.formatted.transform(value, this.currency());
   }
 
   private word(key: string): string {
@@ -229,6 +364,15 @@ export class MoneyView implements OnInit {
   }
 
   private url(): string {
-    return `/api/v1/projects/${this.projectId()}`;
+    const id = this.projectId();
+    return id ? `/api/v1/projects/${id}` : '/api/v1/finance';
   }
 }
+
+@Component({
+  imports: [...UI, MoneyView],
+  template: `
+    <app-page-header [heading]="'money.company' | translate" [subtitle]="'money.companySubtitle' | translate" />
+    <app-money />`,
+})
+export class FinancePage {}

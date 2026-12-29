@@ -85,7 +85,7 @@ test('the owner sees where the money goes', async ({ page }) => {
   await dialog.getByLabel('Reason').fill('Wrong project');
   await save();
   await expect(tile('Spent')).toHaveText(/60\.000/);
-  await expect(page.getByText('Cancelled: Wrong project')).toBeVisible();
+  await expect(page.getByText('Cancelled: Wrong project').first()).toBeVisible(); // the expense and its payment
 
   await nav('Dashboard');
   const row = page.getByRole('row', { name: /Hill School/ });
@@ -98,7 +98,7 @@ test('the owner sees where the money goes', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await row.getByRole('link', { name: 'Hill School' }).click();
   // No contract value was entered for this project, so nothing claims the client owes money.
-  await expect(page.locator('.tile')).toHaveCount(5);
+  await expect(page.locator('.tile')).toHaveCount(8);
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('main mat-card, main .tile')].every((e) => {
     const box = e.getBoundingClientRect();
     const figure = e.querySelector('b');
@@ -109,5 +109,37 @@ test('the owner sees where the money goes', async ({ page }) => {
   await page.getByRole('button', { name: 'اللغة' }).click();
   await page.getByRole('menuitem', { name: 'English' }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+
+  // A 10,000 bill with 4,000 paid: only the 4,000 has left, and the rest is still owed.
+  await openProject('Money');
+  await page.getByRole('button', { name: 'Add expense' }).click();
+  await dialog.getByLabel('Amount', { exact: true }).fill('10000');
+  await dialog.getByLabel('Paid to').fill('Steel Co');
+  await dialog.getByRole('combobox', { name: 'Paid now' }).click();
+  await page.getByRole('option', { name: 'Nothing yet' }).click();
+  await save();
+  await page.getByRole('button', { name: 'Record a payment' }).click();
+  await dialog.getByLabel('Amount').fill('4000');
+  await save();
+  await expect(tile('Money paid out')).toHaveText(/4,000\.000/);
+  await expect(tile('Still to pay')).toHaveText(/6,060\.000/); // the rest of the bill and the unpaid day
+  await expect(page.getByRole('row', { name: /Steel Co/ }).first()).toContainText('Partly paid');
+
+  await page.getByRole('button', { name: 'Add invoice' }).click();
+  await dialog.getByLabel('Client').fill('Ministry');
+  await dialog.getByLabel('Amount').fill('8000');
+  await save();
+  await expect(tile('Still to receive')).toHaveText(/8,000\.000/);
+  await shot(page, '33-money-ledger');
+
+  await nav('Company money');
+  await expect(tile('Money paid out')).toHaveText(/4,000\.000/);
+  await page.getByRole('button', { name: 'Add expense' }).click();
+  await dialog.getByLabel('Amount', { exact: true }).fill('900');
+  await dialog.getByLabel('Paid to').fill('Office landlord');
+  await save();
+  await expect(tile('General expenses')).toHaveText(/900\.000/);
+  await expect(tile('Money paid out')).toHaveText(/4,900\.000/);
+  await shot(page, '34-company-money');
   expect(problems).toEqual([]);
 });
