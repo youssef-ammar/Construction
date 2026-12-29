@@ -1,183 +1,188 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, inject } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../core/auth.service';
 import { LanguageService } from '../core/language.service';
-import { PayOverview, PendingItem, Summary, Treasury } from '../core/operations';
-import { BarChart } from '../shared/bar-chart';
-import { CountUp } from '../shared/count-up';
-import { Ring } from '../shared/ring';
-import { Skyline } from '../shared/skyline';
+import { Overview, PendingItem, Summary, Urgent } from '../core/operations';
 import { DataTable, Column, Fetched } from '../shared/data';
 import { UI } from '../shared/material';
 import { MoneyPipe } from '../shared/money.pipe';
 
+type Preset = 'WEEK' | 'MONTH' | 'LAST_MONTH' | 'YEAR' | 'CUSTOM';
+const iso = (d: Date) => new Intl.DateTimeFormat('en-CA').format(d);
+
+/** The dates a preset stands for today. Weeks start on Monday. */
+export function periodOf(preset: Exclude<Preset, 'CUSTOM'>, now = new Date()): { from: string; to: string } {
+  const [y, m, d] = [now.getFullYear(), now.getMonth(), now.getDate()];
+  if (preset === 'WEEK') return { from: iso(new Date(y, m, d - ((now.getDay() + 6) % 7))), to: iso(now) };
+  if (preset === 'LAST_MONTH') return { from: iso(new Date(y, m - 1, 1)), to: iso(new Date(y, m, 0)) };
+  return { from: iso(new Date(y, preset === 'YEAR' ? 0 : m, 1)), to: iso(now) };
+}
+
+interface Alert { icon: string; title: string; detail: string; amount: string | null; link: string[]; late: boolean }
+const OUT_ICON = { SUPPLIERS: 'local_shipping', SUBCONTRACTORS: 'handyman', EMPLOYEES: 'engineering', OTHER: 'more_horiz' } as const;
+
+/** What came in, what went out and what cannot wait. Everything else has its own screen. */
 @Component({
-  imports: [...UI, RouterLink, DatePipe, DecimalPipe, BarChart, MoneyPipe, Skyline, Ring, CountUp],
+  imports: [...UI, RouterLink, DatePipe, MoneyPipe],
   template: `
-    <section class="hero">
-      <div class="hero-top">
-        <div class="min-w-0">
-          <h1>{{ 'nav.dashboard' | translate }}</h1>
-          <p class="greeting">{{ greeting | translate }}, <em>{{ auth.me()?.firstName }}</em></p>
-          <p class="hero-date">{{ todayLabel() }}</p>
-          @if (summary.data(); as s) {
-            <div class="pulse">
-              <a routerLink="/projects"><b [appCountUp]="s.projects.active"></b><span>{{ 'hero.activeSites' | translate }}</span></a>
-              <a routerLink="/approvals"><b [appCountUp]="s.pending"></b><span>{{ 'hero.waiting' | translate }}</span></a>
-              <div [class.alarm]="s.overdueTasks"><b [appCountUp]="s.overdueTasks"></b><span>{{ 'hero.late' | translate }}</span></div>
-            </div>
+    <app-page-header [heading]="'nav.dashboard' | translate" [subtitle]="(greeting | translate) + ' ' + (auth.me()?.firstName ?? '') + ' · ' + todayLabel()" />
+
+    @if (seesMoney) {
+      <div class="filters">
+        <div class="chips" role="group" [attr.aria-label]="'overview.period' | translate">
+          @for (p of presets; track p) {
+            <button type="button" [class.on]="preset() === p" [attr.aria-pressed]="preset() === p" (click)="choose(p)">{{ 'overview.' + p | translate }}</button>
           }
         </div>
-        @if (burn() !== null) { <app-ring [value]="burn()!" [label]="'money.used' | translate" /> }
+        @if (preset() === 'CUSTOM') {
+          <mat-form-field><mat-label>{{ 'common.from' | translate }}</mat-label><input matInput type="date" #from [value]="period().from" [max]="period().to" (change)="between(from.value, period().to)" /></mat-form-field>
+          <mat-form-field><mat-label>{{ 'common.to' | translate }}</mat-label><input matInput type="date" #to [value]="period().to" [min]="period().from" (change)="between(period().from, to.value)" /></mat-form-field>
+        }
       </div>
-      @if (summary.data(); as s) {
-        <div class="hero-city">
-          <div class="city-title"><h2>{{ 'hero.skyline' | translate }}</h2><span>{{ (s.projects.progress.length ? 'hero.skylineHint' : 'hero.noSkyline') | translate }}</span></div>
-          <app-skyline [towers]="s.projects.progress.length ? s.projects.progress : placeholder" [captions]="!!s.projects.progress.length" [class.faded]="!s.projects.progress.length" />
+      <app-state [loading]="money.loading() && !money.data()" [error]="money.error()" (retry)="money.load()" />
+      @if (money.data(); as m) {
+        <div class="flow" [class.busy]="money.loading()">
+          <div class="flow-in"><mat-icon aria-hidden="true">south_west</mat-icon><span>{{ 'overview.in' | translate }}</span><b>{{ m.in.total | money: m.currency }}</b></div>
+          <div class="flow-out"><mat-icon aria-hidden="true">north_east</mat-icon><span>{{ 'overview.out' | translate }}</span><b>{{ m.out.total | money: m.currency }}</b></div>
+          <div class="flow-net"><mat-icon aria-hidden="true">drag_handle</mat-icon><span>{{ 'overview.net' | translate }}</span><b [class.error-text]="m.balance.startsWith('-')">{{ m.balance | money: m.currency }}</b></div>
         </div>
       }
-    </section>
-
-    @if (wages.data(); as w) {
-      <a class="payday" routerLink="/payroll" [class.due]="+w.totals.dueNow">
-        <mat-icon aria-hidden="true">payments</mat-icon>
-        <span><small>{{ 'payroll.dueNow' | translate }}</small><b>{{ w.totals.dueNow | money: w.currency }}</b></span>
-        <span><small>{{ 'payroll.owedAll' | translate }}</small><b>{{ w.totals.owed | money: w.currency }}</b></span>
-        <em>{{ 'payroll.open' | translate }}</em>
-      </a>
     }
 
-    @if (cash.data()?.shortfall; as short) {
-      <a class="payday due" routerLink="/treasury">
-        <mat-icon aria-hidden="true">account_balance</mat-icon>
-        <span><small>{{ 'treasury.short' | translate }}</small><b>{{ short.amount | money: cash.data()!.currency }}</b></span>
-        <em>{{ 'treasury.open' | translate }}</em>
-      </a>
-    }
-
-    <app-state [loading]="summary.loading()" [error]="summary.error()" (retry)="summary.load()" />
-    @if (summary.data(); as s) {
-      <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
-        <a class="tile" routerLink="/projects"><span class="icon-tile"><mat-icon>apartment</mat-icon></span><span class="muted">{{ 'dashboard.total' | translate }}</span><b [appCountUp]="s.projects.total"></b></a>
-        <div class="tile" data-status="ACTIVE"><span class="icon-tile"><mat-icon>play_circle</mat-icon></span><span class="muted">{{ 'dashboard.active' | translate }}</span><b [appCountUp]="s.projects.active"></b></div>
-        <div class="tile" data-status="COMPLETED"><span class="icon-tile"><mat-icon>task_alt</mat-icon></span><span class="muted">{{ 'dashboard.completed' | translate }}</span><b [appCountUp]="s.projects.completed"></b></div>
-        <div class="tile" [attr.data-status]="s.projects.delayed ? 'DELAYED' : null"><span class="icon-tile"><mat-icon>running_with_errors</mat-icon></span><span class="muted">{{ 'dashboard.delayed' | translate }}</span><b [appCountUp]="s.projects.delayed"></b></div>
-        <a class="tile" routerLink="/approvals" [attr.data-status]="s.pending ? 'PENDING' : null"><span class="icon-tile"><mat-icon>fact_check</mat-icon></span><span class="muted">{{ 'dashboard.pending' | translate }}</span><b [appCountUp]="s.pending"></b></a>
-        <div class="tile" [attr.data-status]="s.overdueTasks ? 'DELAYED' : null"><span class="icon-tile"><mat-icon>alarm</mat-icon></span><span class="muted">{{ 'dashboard.overdue' | translate }}</span><b [appCountUp]="s.overdueTasks"></b></div>
-        @if (s.activeEmployees !== undefined) { <div class="tile"><span class="icon-tile"><mat-icon>engineering</mat-icon></span><span class="muted">{{ 'dashboard.employees' | translate }}</span><b [appCountUp]="s.activeEmployees"></b></div> }
-        @for (b of s.approvedBudgets; track b.currency) { <div class="tile"><span class="icon-tile"><mat-icon>account_balance_wallet</mat-icon></span><span class="muted">{{ 'dashboard.budgets' | translate }}</span><b>{{ b.total | money: b.currency }}</b></div> }
-      </div>
-
-      @if (s.money; as money) {
-        <mat-card appearance="outlined" class="mt-4">
-          <h2 class="section m-0 px-4 py-4">{{ 'money.where' | translate }}</h2>
-          <div class="table-scroll">
-            <table class="data">
-              <thead><tr>
-                @for (h of ['common.project', 'money.budget', 'money.spent', 'money.used', 'money.received']; track h) { <th scope="col">{{ h | translate }}</th> }
-              </tr></thead>
-              <tbody>
-                @for (p of money; track p.id) {
-                  <tr>
-                    <td><a [routerLink]="['/projects', p.id, 'money']">{{ p.name }}</a></td>
-                    <td>{{ p.budget | money: p.currency }}</td>
-                    <td class="font-semibold">{{ p.spent | money: p.currency }}</td>
-                    <td>
-                      @if (p.overBudget) { <span class="badge" data-status="DELAYED">{{ 'money.overBudget' | translate }}</span> }
-                      @else {
-                        <div class="flex items-center gap-2">
-                          <div class="meter min-w-24 flex-1" role="img" [attr.aria-label]="(p.spent | money: p.currency) + ' / ' + (p.budget | money: p.currency)"><span [style.width.%]="share(p)"></span></div>
-                          <span class="muted w-10 text-xs" dir="ltr">{{ share(p) | number: '1.0-0' }}%</span>
-                        </div>
-                      }
-                    </td>
-                    <td>{{ p.received | money: p.currency }}</td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </mat-card>
+    <app-state [loading]="summary.loading() && !summary.data()" [error]="summary.error()" (retry)="summary.load()" />
+    <mat-card appearance="outlined" class="urgent mt-4 p-5">
+      <div class="flex items-baseline justify-between gap-3"><h2 class="section">{{ 'overview.urgent' | translate }}</h2><span class="muted text-xs">{{ 'overview.asOfToday' | translate }}</span></div>
+      @for (a of alerts(); track $index) {
+        <a class="alert-row" [class.late]="a.late" [routerLink]="a.link">
+          <mat-icon aria-hidden="true">{{ a.icon }}</mat-icon>
+          <span class="min-w-0 flex-1"><b>{{ a.title }}</b>@if (a.detail) { <small>{{ a.detail }}</small> }</span>
+          @if (a.amount) { <strong>{{ a.amount | money: currency() }}</strong> }
+          <mat-icon class="flip" aria-hidden="true">chevron_right</mat-icon>
+        </a>
+      } @empty {
+        @if (ready()) { <p class="empty"><mat-icon aria-hidden="true">task_alt</mat-icon><span>{{ 'overview.nothing' | translate }}</span></p> }
       }
+      @if (money.data()?.more; as more) { <a class="mt-3 inline-block text-sm" routerLink="/treasury">{{ 'overview.more' | translate: { n: more } }}</a> }
+    </mat-card>
 
-      <div class="mt-4 grid gap-4 lg:grid-cols-2">
-        @if (s.projects.byStatus.length) {
-          <mat-card appearance="outlined" class="p-5">
-            <h2 class="section">{{ 'dashboard.byStatus' | translate }}</h2>
-            <app-bar-chart [title]="'dashboard.byStatus' | translate" [labels]="statusLabels()" [values]="statusValues()" />
-          </mat-card>
-        }
-        @if (s.projects.progress.length) {
-          <mat-card appearance="outlined" class="p-5">
-            <h2 class="section">{{ 'dashboard.progress' | translate }}</h2>
-            <app-bar-chart [title]="'dashboard.progress' | translate" [labels]="progressLabels()" [values]="progressValues()" [max]="100" suffix="%" />
-          </mat-card>
-        }
+    @if (money.data(); as m) {
+      <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
         <mat-card appearance="outlined" class="p-5">
-          <h2 class="section">{{ 'dashboard.deadlines' | translate }}</h2>
-          @for (d of s.deadlines; track $index) {
-            <div class="row">
-              <div class="date-chip"><b>{{ d.date | date: 'd' }}</b><span>{{ d.date | date: 'MMM' }}</span></div>
-              <div class="min-w-0 flex-1"><div class="row-title truncate">{{ d.title }}</div><a class="text-sm" [routerLink]="['/projects', d.projectId]">{{ d.project }}</a></div>
-              <span class="muted text-sm">{{ d.date }}</span>
-            </div>
-          } @empty { <app-empty icon="event_available" /> }
+          <h2 class="section">{{ 'overview.inFrom' | translate }}</h2>
+          @for (p of incoming(); track p.key) {
+            <div class="bar-row"><div><span>@if (p.id) { <a [routerLink]="['/projects', p.id, 'money']">{{ p.name }}</a> } @else { {{ p.name }} }</span><b>{{ p.total | money: m.currency }}</b></div>
+              <div class="meter in"><span [style.width.%]="share(p.total, m.in.total)"></span></div></div>
+          } @empty { <app-empty icon="south_west" /> }
         </mat-card>
-        @if (s.recent; as recent) {
-          <mat-card appearance="outlined" class="p-5">
-            <h2 class="section">{{ 'dashboard.recent' | translate }}</h2>
-            @for (r of recent; track r.id) {
-              <div class="row">
-                <app-avatar size="sm" [name]="r.by ?? '—'" />
-                <div class="min-w-0 flex-1"><div class="row-title truncate">{{ r.by ?? '—' }}</div><div class="muted mono truncate" dir="ltr">{{ r.action }}</div></div>
-                <span class="muted text-xs">{{ r.at | date: 'short' }}</span>
-              </div>
-            } @empty { <app-empty icon="history" /> }
-          </mat-card>
-        }
+        <mat-card appearance="outlined" class="p-5">
+          <h2 class="section">{{ 'overview.outTo' | translate }}</h2>
+          @for (k of m.out.kinds; track k.kind) {
+            <div class="bar-row"><div><span class="flex items-center gap-2"><mat-icon class="muted" aria-hidden="true">{{ outIcon[k.kind] }}</mat-icon>{{ 'overview.' + k.kind | translate }}</span><b>{{ k.total | money: m.currency }}</b></div>
+              <div class="meter"><span [style.width.%]="share(k.total, m.out.total)"></span></div></div>
+          }
+        </mat-card>
       </div>
+    } @else if (summary.data(); as s) {
+      <mat-card appearance="outlined" class="mt-4 p-5">
+        <h2 class="section">{{ 'dashboard.deadlines' | translate }}</h2>
+        @for (d of s.deadlines; track $index) {
+          <div class="row">
+            <div class="date-chip"><b>{{ d.date | date: 'd' }}</b><span>{{ d.date | date: 'MMM' }}</span></div>
+            <div class="min-w-0 flex-1"><div class="row-title truncate">{{ d.title }}</div><a class="text-sm" [routerLink]="['/projects', d.projectId]">{{ d.project }}</a></div>
+          </div>
+        } @empty { <app-empty icon="event_available" /> }
+      </mat-card>
     }`,
 })
 export class DashboardPage {
+  readonly auth = inject(AuthService);
   private readonly translate = inject(TranslateService);
   private readonly lang = toSignal(this.translate.onLangChange);
-  readonly summary = new Fetched<Summary>(() => '/api/v1/dashboard');
-  readonly cash = new Fetched<Treasury>(() => '/api/v1/treasury');
-  readonly wages = new Fetched<PayOverview>(() => '/api/v1/payroll');
-  readonly auth = inject(AuthService);
-  readonly today = new Date();
   private readonly language = inject(LanguageService);
+  private readonly today = new Date();
+  readonly seesMoney = this.auth.can('payments.view');
+  readonly presets: Preset[] = ['WEEK', 'MONTH', 'LAST_MONTH', 'YEAR', 'CUSTOM'];
+  readonly preset = signal<Preset>('MONTH');
+  readonly period = signal(periodOf('MONTH'));
+  readonly summary = new Fetched<Summary>(() => '/api/v1/dashboard');
+  readonly money = new Fetched<Overview>(() => `/api/v1/dashboard/overview?from=${this.period().from}&to=${this.period().to}`);
+  readonly outIcon = OUT_ICON;
   readonly todayLabel = computed(() => new Intl.DateTimeFormat(this.language.current(), { dateStyle: 'full' }).format(this.today));
   readonly greeting = this.today.getHours() < 12 ? 'hero.morning' : this.today.getHours() < 18 ? 'hero.afternoon' : 'hero.evening';
-  /** Drawn, greyed and unlabelled, while no project has phases yet. */
-  readonly placeholder = [0, 0, 0, 0, 0].map((progress, i) => ({ name: `plot ${i}`, progress }));
-  /** Share of all budgets spent. Currencies are never added together. */
-  readonly burn = computed(() => {
-    const money = this.summary.data()?.money;
-    if (!money || new Set(money.map((p) => p.currency)).size !== 1) return null;
-    const budget = money.reduce((total, p) => total + Number(p.budget), 0);
-    return budget ? (money.reduce((total, p) => total + Number(p.spent), 0) / budget) * 100 : null;
-  });
-  readonly statusLabels = computed(() => {
-    this.lang();
-    return this.summary.data()?.projects.byStatus.map((s) => this.translate.instant(`projectStatus.${s.status}`) as string) ?? [];
-  });
-  readonly statusValues = computed(() => this.summary.data()?.projects.byStatus.map((s) => s.count) ?? []);
-  readonly progressLabels = computed(() => this.summary.data()?.projects.progress.map((p) => p.name) ?? []);
-  readonly progressValues = computed(() => this.summary.data()?.projects.progress.map((p) => p.progress) ?? []);
+  readonly currency = computed(() => this.money.data()?.currency ?? 'TND');
+  readonly ready = computed(() => !!this.summary.data() && (!this.seesMoney || !!this.money.data()));
 
-  /** Part of the budget already used, for the bar only. */
-  share(p: { spent: string; budget: string }): number {
-    return Number(p.budget) ? Math.min(100, (Number(p.spent) / Number(p.budget)) * 100) : 0;
-  }
+  /** The largest projects by name; the rest and money without a project share a line. */
+  readonly incoming = computed(() => {
+    this.lang();
+    const m = this.money.data();
+    if (!m) return [];
+    const [top, rest] = [m.in.projects.slice(0, 5), m.in.projects.slice(5)];
+    const other = rest.reduce((total, p) => total + Number(p.total), Number(m.in.other));
+    return [
+      ...top.map((p) => ({ key: p.id, id: p.id, name: p.name, total: p.total })),
+      ...(other ? [{ key: 'other', id: null, name: this.word(rest.length ? 'overview.otherProjects' : 'overview.noProject'), total: other.toFixed(3) }] : []),
+    ];
+  });
+
+  /** Money first, then work: one line each, and each line opens the screen where it is dealt with. */
+  readonly alerts = computed<Alert[]>(() => {
+    this.lang();
+    const s = this.summary.data();
+    const count = (n: number | undefined, icon: string, key: string, link: string[], late: boolean): Alert[] =>
+      n ? [{ icon, title: this.word(`overview.${key}`, { n }), detail: '', amount: null, link, late }] : [];
+    const over = (s?.money ?? []).filter((p) => p.overBudget && Number(p.budget));
+    return [
+      ...(this.money.data()?.urgent ?? []).map((u) => this.moneyAlert(u)),
+      ...over.map((p): Alert => ({ icon: 'trending_up', title: this.word('overview.overBudget', { name: p.name }), detail: '', amount: null, link: ['/projects', p.id, 'money'], late: true })),
+      ...count(s?.projects.delayed, 'running_with_errors', 'delayed', ['/projects'], true),
+      ...count(s?.overdueTasks, 'alarm', 'tasks', ['/my-work'], true),
+      ...count(s?.pending, 'fact_check', 'approvals', ['/approvals'], false),
+    ];
+  });
 
   constructor() {
-    if (this.auth.can('employees.manage_salary')) void this.wages.load();
-    if (this.auth.can('payments.view')) void this.cash.load();
+    if (this.seesMoney) void this.money.load();
     void this.summary.load();
+  }
+
+  choose(preset: Preset): void {
+    this.preset.set(preset);
+    if (preset !== 'CUSTOM') this.show(periodOf(preset));
+  }
+
+  /** A cleared field, or an end before the start, waits for the other date. */
+  between(from: string, to: string): void {
+    if (from && to && from <= to) this.show({ from, to });
+  }
+
+  /** For the bar only. */
+  share(part: string, total: string): number {
+    return Number(total) ? (Number(part) / Number(total)) * 100 : 0;
+  }
+
+  private show(period: { from: string; to: string }): void {
+    this.period.set(period);
+    void this.money.load();
+  }
+
+  private moneyAlert(u: Urgent): Alert {
+    const day = u.date && new Intl.DateTimeFormat(this.language.current(), { day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(`${u.date}T00:00:00Z`));
+    const icon = { SHORTFALL: 'warning', WAGES: 'engineering', PAY: 'north_east', RECEIVE: 'south_west', COLLECT: 'request_quote' }[u.kind];
+    const link = u.kind === 'WAGES' ? ['/payroll'] : u.kind === 'COLLECT' ? ['/projects', u.projectId!, 'works'] : u.projectId ? ['/projects', u.projectId, 'money'] : u.kind === 'SHORTFALL' ? ['/treasury'] : ['/finance'];
+    const detail = u.kind === 'SHORTFALL' ? 'shortfallOn' : u.date ? (u.late ? 'lateSince' : 'dueOn') : '';
+    return {
+      icon, link, late: u.late, amount: u.amount,
+      title: this.word(`overview.${u.kind}`, { name: u.label ?? '' }).replace(/[ :]+$/, ''),
+      detail: detail && this.word(`overview.${detail}`, { date: day }),
+    };
+  }
+
+  private word(key: string, values?: object): string {
+    return this.translate.instant(key, values) as string;
   }
 }
 

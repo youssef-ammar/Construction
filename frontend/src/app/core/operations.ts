@@ -112,7 +112,7 @@ export interface Works { currency: string; contractValue: string; contract: Work
 interface Settled { paid: string; outstanding: string; status: 'UNPAID' | 'PARTIAL' | 'PAID' }
 interface Entry { id: string; date: string; amount: string; note: string | null; by: string; voided: boolean; voidReason: string | null; attachments: FileRef[] }
 export interface Expense extends Entry, Settled {
-  category: string; phaseId: string | null; phase: string | null; payee: string | null; number: string | null; dueDate: string | null;
+  category: string; phaseId: string | null; phase: string | null; payee: string | null; service: string | null; number: string | null; dueDate: string | null;
 }
 export interface Invoice extends Entry, Settled { party: string; number: string | null; dueDate: string | null }
 export interface Payment extends Entry {
@@ -120,18 +120,18 @@ export interface Payment extends Entry {
 }
 
 export interface PayAccount {
-  id: string; reference: string; name: string; position: string | null; active: boolean; frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY'; payDay: number; dailyRate: string;
+  id: string; reference: string; name: string; position: string | null; active: boolean; frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY'; payDay: number; dailyRate: string; hourlyRate: string; hoursThisMonth: number; hoursTotal: number;
   projectRates: number; daysThisWeek: number; daysThisMonth: number; daysTotal: number; earned: string; paid: string; owed: string; dueNow: string; nextPayday: string;
   state: 'DUE' | 'UPCOMING' | 'ADVANCE' | 'SETTLED'; unpricedDays: number; lastPaid: { date: string; amount: string } | null;
 }
 export interface PayOverview {
   currency: string; today: string; totals: { dueNow: string; owed: string; paidThisMonth: string; earnedThisMonth: string }; workers: PayAccount[];
 }
-interface WorkedGroup { days: number; from: string; to: string; overtime: number; earned: string }
+interface WorkedGroup { days: number; hours: number; from: string; to: string; overtime: number; earned: string }
 export interface PayDetail extends PayAccount {
   currency: string; today: string;
-  byRate: (WorkedGroup & { project: string; dailyRate: string | null })[];
-  projects: { id: string; name: string; ownRate: boolean; dailyRate: string; days: number; earned: string }[];
+  byRate: (WorkedGroup & { project: string; dailyRate: string | null; hourlyRate: string | null })[];
+  projects: { id: string; name: string; ownRate: boolean; dailyRate: string; hourlyRate: string; days: number; hours: number; earned: string }[];
   byMonth: (WorkedGroup & { month: string })[];
   days: { date: string; project: string; hours: number; overtime: number; amount: string | null }[];
   payments: { id: string; date: string; amount: string; note: string | null; by: string; voided: boolean; voidReason: string | null }[];
@@ -153,4 +153,12 @@ export interface Treasury {
   available: string; toPay: string; wages: string; toReceive: string; after: string; shortfall: { date: string; amount: string } | null;
   events: { date: string; type: 'WAGES' | 'DUE'; direction: 'PAY' | 'RECEIVE'; amount: string; balanceAfter: string; workers: number; estimated: boolean; overdue: boolean; due: Due | null }[];
   later: Due[]; done: Due[];
+}
+
+export interface Urgent { kind: 'SHORTFALL' | 'WAGES' | 'PAY' | 'RECEIVE' | 'COLLECT'; label: string | null; amount: string; date: string | null; late: boolean; projectId: string | null }
+export interface Overview {
+  currency: string; from: string; to: string; balance: string;
+  in: { total: string; projects: { id: string; name: string; total: string }[]; other: string };
+  out: { total: string; kinds: { kind: 'SUPPLIERS' | 'SUBCONTRACTORS' | 'EMPLOYEES' | 'OTHER'; total: string }[] };
+  urgent: Urgent[]; more: number;
 }

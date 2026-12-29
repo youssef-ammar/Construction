@@ -31,6 +31,8 @@ export class ExpenseDto {
   @IsIn(CATEGORIES) category: ExpenseCategory;
   @ValidateIf(present) @IsUUID() phaseId?: string | null;
   @Optional() @Transform(trim) @IsString() @MaxLength(150) payee?: string;
+  /** What a subcontractor was hired for. */
+  @Optional() @Transform(trim) @IsString() @MaxLength(100) service?: string;
   @Optional() @IsString() @MaxLength(100) number?: string;
   @ValidateIf(present) @IsDateString() dueDate?: string | null;
   @Optional() @IsString() @MaxLength(1000) note?: string;
@@ -82,7 +84,7 @@ const settlement = (amount: Prisma.Decimal, payments: { amount: Prisma.Decimal; 
 };
 const presentExpense = (e: Prisma.ExpenseGetPayload<{ include: typeof EXPENSE }>) => ({
   id: e.id, date: toDay(e.date), amount: money(e.amount), category: e.category, phaseId: e.phaseId, phase: e.phase?.name ?? null,
-  payee: e.payee, number: e.number, dueDate: toDay(e.dueDate), note: e.note, by: fullName(e.createdBy), voided: !!e.voidedAt, voidReason: e.voidReason,
+  payee: e.payee, service: e.service, number: e.number, dueDate: toDay(e.dueDate), note: e.note, by: fullName(e.createdBy), voided: !!e.voidedAt, voidReason: e.voidReason,
   ...settlement(e.amount, e.payments), attachments: e.attachments.map(presentFile),
 });
 const presentInvoice = (i: Prisma.ClientInvoiceGetPayload<{ include: typeof INVOICE }>) => ({
@@ -146,7 +148,7 @@ export class MoneyService {
 
   expenses(actor: Actor, scope: Scope, q: ExpenseQuery) {
     const contains = q.search ? { contains: q.search, mode: 'insensitive' as const } : undefined;
-    const where: Prisma.ExpenseWhereInput = { projectId: scope, category: q.category, ...(contains && { OR: [{ payee: contains }, { note: contains }, { number: contains }] }) };
+    const where: Prisma.ExpenseWhereInput = { projectId: scope, category: q.category, ...(contains && { OR: [{ payee: contains }, { service: contains }, { note: contains }, { number: contains }] }) };
     return this.db.tenant(actor.companyId, async (tx) => {
       const rows = await tx.expense.findMany({ where, include: EXPENSE, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }], ...paging(q) });
       return { items: rows.map(presentExpense), total: await tx.expense.count({ where }), page: q.page, pageSize: q.pageSize };
@@ -161,7 +163,7 @@ export class MoneyService {
       }
       const amount = new Prisma.Decimal(dto.amount);
       const data = {
-        date: fromDay(dto.date), amount, category: dto.category, phaseId: dto.phaseId || null, payee: dto.payee ?? null,
+        date: fromDay(dto.date), amount, category: dto.category, phaseId: dto.phaseId || null, payee: dto.payee ?? null, service: dto.service || null,
         number: dto.number || null, dueDate: dto.dueDate ? fromDay(dto.dueDate) : null, note: dto.note ?? null,
       };
       if (!id) {

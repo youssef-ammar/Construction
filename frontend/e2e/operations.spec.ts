@@ -195,8 +195,8 @@ test('owner reviews the queue, exports the report and sees real figures', async 
   await shot(page, '19-attendance');
 
   await nav(page, 'Dashboard');
-  await expect(page.locator('canvas')).toHaveCount(2);
-  await expect(page.getByRole('table', { name: 'Project progress' })).toContainText('Harbour Tower');
+  await expect(page.locator('.flow > div')).toHaveCount(3);
+  await expect(page.getByRole('heading', { name: 'Urgent' })).toBeVisible();
   await shot(page, '20-dashboard');
 
   await page.getByRole('button', { name: 'Language' }).click();

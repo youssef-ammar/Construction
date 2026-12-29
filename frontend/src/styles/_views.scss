@@ -67,13 +67,6 @@ mat-card.sum-line { display: flex; flex-direction: row; flex-wrap: wrap; align-i
 .bar-row { padding-block: 8px; }
 .bar-row > div:first-child { display: flex; justify-content: space-between; gap: 12px; margin-bottom: 6px; }
 
-.payday { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; margin-bottom: 16px; padding: 16px 24px; border-radius: var(--ui-radius); border: 1px solid var(--ui-border); background: var(--ui-surface); box-shadow: var(--ui-shadow); color: var(--ui-text); }
-.payday:hover { text-decoration: none; border-color: var(--ui-accent); }
-.payday.due { background: var(--ui-warn-soft); border-color: transparent; }
-.payday > mat-icon { color: var(--ui-link); }
-.payday small { display: block; color: var(--ui-muted); font-size: 0.72rem; font-weight: 600; }
-.payday b { font-family: var(--ui-display); font-size: 1.4rem; }
-.payday em { margin-inline-start: auto; font-style: normal; font-weight: 650; color: var(--ui-link); }
 
 /* Cash: the answer first, in one line. */
 .verdict { display: flex; align-items: center; gap: 16px; padding: 18px 24px; border-radius: var(--ui-radius); border: 1px solid var(--ui-border); background: var(--ui-surface); box-shadow: var(--ui-shadow); }
@@ -83,3 +76,23 @@ mat-card.sum-line { display: flex; flex-direction: row; flex-wrap: wrap; align-i
 .verdict span { color: var(--ui-muted); }
 .row.below { box-shadow: inset 3px 0 var(--ui-warn); padding-inline-start: 10px; }
 .in { color: var(--ui-link); }
+
+/* Dashboard: in, out, and what is left. */
+.flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 16px; transition: opacity 0.15s; }
+.flow.busy { opacity: 0.55; }
+.flow > div { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 10px; padding: 20px 22px; border: 1px solid var(--ui-border); border-radius: var(--ui-radius); background: var(--ui-surface); box-shadow: var(--ui-shadow); }
+.flow span { font-weight: 600; }
+.flow b { grid-column: 1 / -1; font-family: var(--ui-display); font-size: clamp(1.5rem, 3vw, 2.3rem); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; overflow-wrap: anywhere; }
+.flow .flow-in { background: var(--ui-ok-soft); border-color: transparent; }
+.flow .flow-in > :is(mat-icon, span) { color: var(--ui-ok); }
+.flow .flow-out { background: var(--ui-warn-soft); border-color: transparent; }
+.flow .flow-out > :is(mat-icon, span) { color: var(--ui-warn); }
+.meter.in > span { background: var(--ui-ok); }
+.alert-row { display: flex; align-items: center; gap: 12px; margin-top: 8px; padding: 12px 14px; border-radius: var(--ui-radius-sm); background: var(--ui-neutral-soft); color: var(--ui-text); }
+.alert-row:hover { text-decoration: none; filter: brightness(0.98); }
+.alert-row > mat-icon { flex: none; color: var(--ui-muted); }
+.alert-row b { display: block; font-weight: 600; }
+.alert-row small { display: block; color: var(--ui-muted); font-size: 0.78rem; }
+.alert-row strong { white-space: nowrap; }
+.alert-row.late { background: var(--ui-bad-soft); }
+.alert-row.late > mat-icon:first-child, .alert-row.late small { color: var(--ui-bad); }
