@@ -186,14 +186,14 @@ describe('one person with several companies', () => {
 
 describe('one status for a whole piece of work', () => {
   let at: string, id: string;
-  const set = (status: string) => boss.post(`${at}/${id}/status`, { status, date: today });
-  const item = async () => (await boss.get(at).expect(200)).body.items[0];
+  const set = (status: string) => rival.post(`${at}/${id}/status`, { status, date: today });
+  const item = async () => (await rival.get(at).expect(200)).body.items[0];
 
   beforeAll(async () => {
-    boss = await h.login(EMAIL); // earlier tests end the first session
-    const other = (await boss.post('/projects', { reference: 'W-2', name: 'Annex' }).expect(201)).body.id;
+    // The other company's owner: earlier tests change the first owner's password.
+    const other = (await rival.post('/projects', { reference: 'W-2', name: 'Annex' }).expect(201)).body.id;
     at = `/projects/${other}/works`;
-    id = (await boss.post(at, { name: 'Roof', date: today, supplement: false, quantity: '40', price: '50' }).expect(201)).body.id;
+    id = (await rival.post(at, { name: 'Roof', date: today, supplement: false, quantity: '40', price: '50' }).expect(201)).body.id;
   });
 
   it('marks it done or not done while nothing was paid', async () => {
