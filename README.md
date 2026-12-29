@@ -13,6 +13,11 @@ design and roadmap, [docs/PERMISSION_MATRIX.md](docs/PERMISSION_MATRIX.md) for r
 3. Each day, open the project's **Attendance** tab, press **All present**, adjust, and save.
 4. In the **Money** tab, add expenses (with a photo of the receipt) and the money the client paid.
 
+Money owed and money moved are separate records. An expense or a client invoice says what is owed;
+only payments (including wages and settled cheques or traites) change a balance, so a bill can be paid
+in parts. Costs that belong to no project are entered under **Company money**. Wage payments are shared
+between projects by settling each worker's oldest days first.
+
 ## Development
 
 Needs Node 24 (`nvm use`). PostgreSQL 17 comes from npm; no Docker or root needed.

@@ -45,7 +45,7 @@
     "to": "إلى",
     "project": "المشروع"
   },
-  "nav": { "treasury": "الكمبيالات والسيولة", "payroll": "أجور العمال", "materials": "مواد البناء", "groupMoney": "المال", "groupWork": "مساحة العمل", "groupDelivery": "المشاريع والتنفيذ", "groupPeople": "الفريق", "groupAdmin": "الإدارة",
+  "nav": { "finance": "أموال الشركة", "treasury": "الكمبيالات والسيولة", "payroll": "أجور العمال", "materials": "مواد البناء", "groupMoney": "المال", "groupWork": "مساحة العمل", "groupDelivery": "المشاريع والتنفيذ", "groupPeople": "الفريق", "groupAdmin": "الإدارة",
     "projects": "المشاريع",
     "users": "المستخدمون",
     "roles": "الأدوار والصلاحيات",
@@ -250,7 +250,7 @@
     "first": "الصفحة الأولى",
     "last": "الصفحة الأخيرة"
   },
-  "errors": {
+  "errors": { "OVERPAID": "المبلغ أكبر من الباقي", "BELOW_PAID": "لا يمكن أن يكون المبلغ أقل مما دُفع", "HAS_PAYMENTS": "ألغِ الدفعات أولا", "PAID_BY_DUE": "ألغِ الشيك أو الكمبيالة من شاشة الخزينة أولا",
     "INTERNAL_ERROR": "حدث خطأ ما",
     "OFFLINE": "تعذر الوصول إلى الخادم",
     "INVALID_CREDENTIALS": "البريد الإلكتروني أو كلمة المرور غير صحيحة",
@@ -510,7 +510,7 @@
     "new": "عميل جديد",
     "contact": "جهة الاتصال"
   },
-  "money": {
+  "money": { "totalReceived": "مجموع المقبوضات", "ledger": "الدفعات الداخلة والخارجة", "paidOut": "المبالغ المدفوعة", "toPay": "الباقي للدفع", "toReceive": "الباقي للتحصيل", "notInvoiced": "من العقد لم تصدر فيه فاتورة", "invoices": "فواتير الحرفاء", "addInvoice": "إضافة فاتورة", "editInvoice": "تعديل الفاتورة", "invoiceNumber": "رقم الفاتورة", "client": "الحريف", "party": "من أو إلى", "dueDate": "تاريخ الاستحقاق", "paid": "المدفوع", "outstanding": "الباقي", "status": "الحالة", "paidNow": "المدفوع الآن", "paidFull": "كامل المبلغ", "paidNone": "لا شيء حاليا", "paidPart": "أو هذا المبلغ فقط", "method": "طريقة الدفع", "reference": "المرجع", "incomeCategory": "نوع المقبوض", "direction": "داخل أو خارج", "in": "داخل", "out": "خارج", "recordPayment": "تسجيل دفعة", "schedule": "الدفع بشيك أو كمبيالة", "scheduleIn": "انتظار شيك أو كمبيالة", "addDocument": "إضافة وثيقة", "company": "أموال الشركة", "companySubtitle": "المصاريف العامة والمداخيل خارج المشاريع ومجاميع الشركة.", "generalTotal": "المصاريف العامة", "balance": "رصيد الشركة", "generalExpenses": "المصاريف العامة", "invoiceDate": "تاريخ الفاتورة", "chequeNumber": "رقم الشيك أو الكمبيالة", "chequeKind": "النوع", "status_UNPAID": "غير مدفوعة", "status_PARTIAL": "مدفوعة جزئيا", "status_PAID": "مدفوعة", "income_CLIENT": "دفعة حريف", "income_ADVANCE": "تسبقة", "income_EXTRA": "دفعة إضافية", "income_OTHER_REVENUE": "مداخيل أخرى", "income_FINANCING": "تمويل", "method_CASH": "نقدا", "method_TRANSFER": "تحويل بنكي", "method_CHEQUE": "شيك", "method_TRAITE": "كمبيالة", "method_CARD": "بطاقة", "method_OTHER": "أخرى",
     "where": "أين يذهب مالك",
     "budget": "الميزانية",
     "spent": "المصروف",
@@ -518,8 +518,7 @@
     "used": "المستهلك من الميزانية",
     "overBudget": "تجاوز الميزانية",
     "received": "المقبوض من العميل",
-    "clientOwes": "الباقي على العميل",
-    "cash": "المقبوض ناقص المصروف",
+    "cash": "المقبوض ناقص المدفوع",
     "expenses": "المصاريف",
     "addExpense": "إضافة مصروف",
     "payments": "المبالغ المقبوضة",
