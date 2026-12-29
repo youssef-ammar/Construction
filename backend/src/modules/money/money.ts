@@ -58,6 +58,8 @@ export class PaymentDto {
   @ValidateIf(present) @IsUUID() expenseId?: string;
   /** Settles (part of) this client invoice: money in. */
   @ValidateIf(present) @IsUUID() invoiceId?: string;
+  /** Pays (part of) this contract work or supplement: money in. */
+  @ValidateIf(present) @IsUUID() workItemId?: string;
 }
 export class VoidDto {
   @Transform(trim) @IsString() @Length(2, 500) reason: string;
@@ -71,7 +73,7 @@ type Scope = string | null;
 
 const EXPENSE = { phase: true, createdBy: true, attachments: true, payments: true } satisfies Prisma.ExpenseInclude;
 const INVOICE = { createdBy: true, attachments: true, payments: true } satisfies Prisma.ClientInvoiceInclude;
-const PAYMENT = { createdBy: true, attachments: true, expense: true, invoice: true } satisfies Prisma.PaymentInclude;
+const PAYMENT = { createdBy: true, attachments: true, expense: true, invoice: true, workItem: true } satisfies Prisma.PaymentInclude;
 
 const money = (d: Prisma.Decimal) => d.toFixed(3);
 const settlement = (amount: Prisma.Decimal, payments: { amount: Prisma.Decimal; voidedAt: Date | null }[]) => {
@@ -89,7 +91,7 @@ const presentInvoice = (i: Prisma.ClientInvoiceGetPayload<{ include: typeof INVO
 });
 const presentPayment = (p: Prisma.PaymentGetPayload<{ include: typeof PAYMENT }>) => ({
   id: p.id, date: toDay(p.date), amount: money(p.amount), direction: p.direction, category: p.category, method: p.method,
-  party: p.party ?? p.expense?.payee ?? p.invoice?.party ?? null, reference: p.reference, note: p.note, by: fullName(p.createdBy),
+  party: p.party ?? p.expense?.payee ?? p.invoice?.party ?? null, work: p.workItem?.name ?? null, reference: p.reference, note: p.note, by: fullName(p.createdBy),
   voided: !!p.voidedAt, voidReason: p.voidReason,
   /** Recorded by a cheque or traite: it is changed on the treasury screen. */
   fromDue: !!p.dueId, attachments: p.attachments.map(presentFile),
@@ -129,7 +131,15 @@ export class MoneyService {
       const c = await companyCash(tx, currency);
       return {
         currency, received: money(c.received), paidOut: money(c.paidOut), balance: money(c.balance),
-        toPay: money(c.toPay), toReceive: money(c.toReceive), general: money(c.general),
+        toPay: money(c.toPay), toReceive: money(c.toReceive), general: money(c.general), wageAdvances: money(c.wageAdvances),
+        other: { received: money(c.other.received), toReceive: money(c.other.toReceive), paidOut: money(c.other.paidOut), toPay: money(c.other.toPay) },
+        projects: c.sources
+          .map((s) => ({
+            id: s.id, name: s.name, archived: s.archived, received: money(s.received), toReceive: money(s.toReceive), notExecuted: money(s.notExecuted),
+            paidOut: money(s.paidOut), toPay: money(s.toPay), balance: money(s.received.minus(s.paidOut)),
+          }))
+          // Archived projects stay only while they explain part of the totals.
+          .filter((s) => !s.archived || [s.received, s.toReceive, s.paidOut, s.toPay].some((v) => Number(v))),
       };
     });
   }
@@ -255,7 +265,7 @@ export class MoneyService {
   addPayment(actor: Actor, scope: Scope, dto: PaymentDto, client: Client) {
     return this.db.tenant(actor.companyId, async (tx) => {
       await this.check(tx, actor, scope, dto.date);
-      if (dto.expenseId && dto.invoiceId) throw badRequest('INVALID_REFERENCE', 'A payment settles one thing');
+      if ([dto.expenseId, dto.invoiceId, dto.workItemId].filter(Boolean).length > 1) throw badRequest('INVALID_REFERENCE', 'A payment settles one thing');
       if (dto.expenseId) {
         await this.lock(tx, 'expenses', dto.expenseId);
         this.mustOwe(await this.expense(tx, scope, dto.expenseId), dto.amount);
@@ -264,13 +274,19 @@ export class MoneyService {
         await this.lock(tx, 'client_invoices', dto.invoiceId);
         this.mustOwe(await this.invoice(tx, scope, dto.invoiceId), dto.amount);
       }
+      if (dto.workItemId) {
+        await this.lock(tx, 'work_items', dto.workItemId);
+        const work = scope && (await tx.workItem.findFirst({ where: { id: dto.workItemId, projectId: scope }, include: { payments: true } }));
+        if (!work) throw notFound();
+        this.mustOwe(work, dto.amount);
+      }
       const out = !!dto.expenseId;
       const row = await tx.payment.create({
         data: {
           companyId: actor.companyId, projectId: scope, createdById: actor.id, direction: out ? 'OUT' : 'IN',
           category: out ? null : dto.category || (scope ? 'CLIENT' : 'OTHER_REVENUE'), method: dto.method || null,
           date: fromDay(dto.date), amount: dto.amount, party: dto.party || null, reference: dto.reference || null, note: dto.note ?? null,
-          expenseId: dto.expenseId || null, invoiceId: dto.invoiceId || null,
+          expenseId: dto.expenseId || null, invoiceId: dto.invoiceId || null, workItemId: dto.workItemId || null,
         },
       });
       await audit(tx, actor, client, { action: 'payments.create', entityType: 'payment', entityId: row.id, after: dto });
@@ -313,7 +329,7 @@ export class MoneyService {
   }
 
   /** Holds the row so two payments entered at once cannot both fit into the same remainder. */
-  private async lock(tx: Tx, table: 'expenses' | 'client_invoices', id: string): Promise<void> {
+  private async lock(tx: Tx, table: 'expenses' | 'client_invoices' | 'work_items', id: string): Promise<void> {
     await tx.$queryRaw`SELECT 1 FROM ${Prisma.raw(table)} WHERE id = ${id}::uuid FOR UPDATE`;
   }
 

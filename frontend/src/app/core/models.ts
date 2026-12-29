@@ -6,6 +6,7 @@ export interface Me {
   company: { id: string; name: string; currency: string; hasLogo: boolean };
   roles: string[]; permissions: PermissionSummary;
 }
+export interface OwnCompany { id: string; name: string; currency: string; current: boolean }
 export interface Session { id: string; ip: string | null; userAgent: string | null; createdAt: string; lastUsedAt: string; current: boolean }
 export interface SecurityEvent { id: string; type: string; email?: string | null; userName?: string | null; ip: string | null; userAgent: string | null; createdAt: string }
 export interface AuditEntry { id: string; action: string; entityType: string; entityId: string | null; actorName: string | null; before: unknown; after: unknown; ip: string | null; createdAt: string }

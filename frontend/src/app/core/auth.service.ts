@@ -59,6 +59,12 @@ export class AuthService {
     return from(this.refresh()).pipe(tap({ error: () => this.expire() }));
   }
 
+  /** Everything on screen belongs to one company, so the app starts again in the other. */
+  async switchCompany(companyId: string): Promise<void> {
+    await this.locked(() => firstValueFrom(this.http.post('/api/v1/auth/switch-company', { companyId })));
+    location.assign('/dashboard');
+  }
+
   async loadMe(): Promise<void> {
     const me = await firstValueFrom(this.http.get<Me>('/api/v1/auth/me'));
     this.me.set(me);

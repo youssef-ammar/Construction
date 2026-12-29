@@ -85,7 +85,8 @@ model Department {
 model User {
   id               String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   companyId        String               @map("company_id") @db.Uuid
-  email            String               @unique
+  /// Unique among login accounts (partial index); accounts with a primary share its email.
+  email            String
   passwordHash     String               @map("password_hash")
   firstName        String               @map("first_name")
   lastName         String               @map("last_name")
@@ -133,7 +134,14 @@ model User {
   payments Payment[]       @relation("Payment_createdBy")
   invoices ClientInvoice[] @relation("ClientInvoice_createdBy")
 
+  /// Set when this is the same person's account in another of their companies. They sign in with the primary.
+  primaryUserId String?    @map("primary_user_id") @db.Uuid
+  primary       User?      @relation("User_primary", fields: [primaryUserId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  linked        User[]     @relation("User_primary")
+  workItems     WorkItem[]
+
   @@unique([companyId, id])
+  @@unique([companyId, primaryUserId])
   @@index([companyId, status])
   @@map("users")
 }
@@ -289,6 +297,8 @@ model Project {
 
   payments Payment[]       @relation("Payment_project")
   invoices ClientInvoice[] @relation("ClientInvoice_project")
+
+  workItems WorkItem[]
 
   @@unique([companyId, reference])
   @@unique([companyId, id])
@@ -1102,11 +1112,44 @@ model Payment {
   due         MoneyDue?        @relation("Payment_due", fields: [companyId, dueId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
   createdBy   User             @relation("Payment_createdBy", fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
   attachments Attachment[]     @relation("Attachment_payment")
+  workItemId  String?          @map("work_item_id") @db.Uuid
+  workItem    WorkItem?        @relation(fields: [companyId, workItemId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
 
   @@unique([companyId, id])
   @@index([projectId, date])
+  @@index([workItemId])
   @@index([expenseId])
   @@index([invoiceId])
   @@index([employeeId])
   @@map("payments")
+}
+
+/// Work sold to the client: a line of the contract, or a supplement agreed outside it.
+model WorkItem {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  companyId   String    @map("company_id") @db.Uuid
+  projectId   String    @map("project_id") @db.Uuid
+  supplement  Boolean   @default(false)
+  name        String
+  date        DateTime  @db.Date
+  /// Empty for a fixed price.
+  quantity    Decimal?  @db.Decimal(18, 3)
+  unit        String?
+  /// Of one unit, or of the whole when there is no quantity.
+  price       Decimal   @db.Decimal(18, 3)
+  amount      Decimal   @db.Decimal(18, 3)
+  /// How much of `quantity` is done; a percentage when the price is fixed.
+  executed    Decimal   @default(0) @db.Decimal(18, 3)
+  note        String?
+  createdById String    @map("created_by_id") @db.Uuid
+  voidedAt    DateTime? @map("voided_at") @db.Timestamptz(3)
+  voidReason  String?   @map("void_reason")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  project     Project   @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  createdBy   User      @relation(fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
+  payments    Payment[]
+
+  @@unique([companyId, id])
+  @@index([projectId])
+  @@map("work_items")
 }

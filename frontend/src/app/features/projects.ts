@@ -3,6 +3,7 @@ import { Component, inject, input, signal, OnInit } from '@angular/core';
 import { Validators } from '@angular/forms';
 import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink, RouterLinkActive } from '@angular/router';
+import { WorksView } from './works';
 import { MoneyView } from './money';
 import { PlanView } from './plan';
 import { ReportsView } from './reports';
@@ -137,7 +138,7 @@ export class ProjectsPage {
 }
 
 @Component({
-  imports: [...UI, MoneyPipe, RouterLink, RouterLinkActive, MatTabsModule, MoneyView, PlanView, TasksView, ReportsView, AssignedView, AttendanceView, ProjectArt],
+  imports: [...UI, MoneyPipe, RouterLink, RouterLinkActive, MatTabsModule, MoneyView, WorksView, PlanView, TasksView, ReportsView, AssignedView, AttendanceView, ProjectArt],
   template: `
     @if (project(); as p) {
       <header class="cover">
@@ -170,6 +171,7 @@ export class ProjectsPage {
       </nav>
       <mat-tab-nav-panel #panel>
         @switch (tab()) {
+          @case ('works') { <app-works [projectId]="p.id" /> }
           @case ('money') { <app-money [projectId]="p.id" /> }
           @case ('plan') { <app-plan [projectId]="p.id" [currency]="p.currency" /> }
           @case ('tasks') { <app-tasks [projectId]="p.id" /> }
@@ -286,7 +288,7 @@ export class ProjectPage implements OnInit {
   tabs(id: string): string[] {
     const can = (permission: string) => this.auth.can(permission, id);
     return [
-      'overview', ...(can('projects.view_financials') && can('expenses.view') ? ['money'] : []), 'plan', ...(can('tasks.view') ? ['tasks'] : []), ...(can('daily_reports.view') ? ['reports'] : []),
+      'overview', ...(can('projects.view_financials') ? ['works'] : []), ...(can('projects.view_financials') && can('expenses.view') ? ['money'] : []), 'plan', ...(can('tasks.view') ? ['tasks'] : []), ...(can('daily_reports.view') ? ['reports'] : []),
       'team', ...(can('attendance.view') ? ['attendance'] : []),
     ];
   }

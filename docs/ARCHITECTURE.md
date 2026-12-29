@@ -172,6 +172,19 @@ approval engine. One currency, TND, stored as `numeric(18,3)`.
   and reported as uncounted until then. Timesheets record hours and carry no money.
 - Spent = expenses not cancelled + priced attendance. Remaining = initial budget - spent.
 
+### 9.1 Contract work
+`work_items` lists what is sold on a project: contract lines, or supplements agreed at any time. A price is fixed or
+quantity x unit price; `executed` is a percentage or a quantity. Payments may name a work (`payments.work_item_id`).
+Done and paid, done and unpaid, and not done are always computed (`works/cases.ts`), never stored; money paid ahead of
+the work is shown apart so the parts add up to the total. A project with contract work takes "still to receive" from
+it instead of from client invoices. Company money shows money in and out for each project.
+
+### 9.2 Several companies, one person
+Each company holds its own account for the person, linked by `users.primary_user_id` to the one they sign in with.
+Switching ends the session and opens one for the linked account, so row-level security, roles and audit are unchanged.
+Emails are unique among sign-in accounts only. The password belongs to the sign-in account; name, phone and language
+follow the person. Only platform administrators can add a company to themselves.
+
 ## 10. Roadmap
 1. Foundation (done). 2. Core operations (done). 3. Money tracking (done).
 4. To decide with the owner: notifications, offline daily reports, exports, documents.

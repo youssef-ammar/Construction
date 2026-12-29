@@ -3,12 +3,13 @@ import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import type { CookieOptions, Request, Response } from 'express';
-import { Authenticated, Public } from '../../access/decorators';
+import { Authenticated, PlatformAdmin, Public } from '../../access/decorators';
 import { CONFIG, Config } from '../../common/config';
 import { forbidden } from '../../common/errors';
 import { Actor, Client, ClientInfo, CurrentActor } from '../../common/request';
 import { MAX_IMAGE_BYTES } from '../../common/storage';
 import { AuthService, Tokens } from './auth.service';
+import { NewCompanyDto, OwnCompanies, SwitchCompanyDto } from './companies';
 import { ChangePasswordDto, ForgotPasswordDto, LoginDto, ResetPasswordDto, UpdateProfileDto } from './dto';
 
 export const REFRESH_COOKIE = 'erp_refresh';
@@ -20,7 +21,7 @@ const credentialLimit = () => Throttle({ default: { ttl: 60_000, limit: () => Nu
 @ApiBearerAuth()
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService, @Inject(CONFIG) private readonly config: Config) {}
+  constructor(private readonly auth: AuthService, private readonly companies: OwnCompanies, @Inject(CONFIG) private readonly config: Config) {}
 
   @Public() @credentialLimit() @Post('login') @HttpCode(200)
   async login(@Body() dto: LoginDto, @ClientInfo() client: Client, @Res({ passthrough: true }) res: Response) {
@@ -56,6 +57,21 @@ export class AuthController {
   @Authenticated() @Get('me')
   me(@CurrentActor() actor: Actor) {
     return this.auth.me(actor);
+  }
+
+  @Authenticated() @Get('companies')
+  ownCompanies(@CurrentActor() actor: Actor) {
+    return this.companies.list(actor);
+  }
+
+  @PlatformAdmin() @Post('companies')
+  createCompany(@CurrentActor() actor: Actor, @Body() dto: NewCompanyDto, @ClientInfo() client: Client) {
+    return this.companies.create(actor, dto, client);
+  }
+
+  @Authenticated() @Post('switch-company') @HttpCode(200)
+  async switchCompany(@CurrentActor() actor: Actor, @Body() dto: SwitchCompanyDto, @ClientInfo() client: Client, @Res({ passthrough: true }) res: Response) {
+    return this.respond(res, await this.companies.switch(actor, dto.companyId, client));
   }
 
   @Authenticated() @Patch('me') @HttpCode(204)

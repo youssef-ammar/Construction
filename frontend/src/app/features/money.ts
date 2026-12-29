@@ -15,16 +15,16 @@ import { MoneyPipe } from '../shared/money.pipe';
 import { PagedList } from '../shared/paged-list';
 import { Ring } from '../shared/ring';
 
-const req = [Validators.required];
+export const req = [Validators.required];
 /** Up to three decimals (millimes). A comma works as the decimal mark. */
-const pattern = Validators.pattern(/^\s*\d{1,15}([.,]\d{1,3})?\s*$/);
-const amount = [Validators.required, pattern];
-const today = () => new Intl.DateTimeFormat('en-CA').format(new Date());
-const decimal = (v: unknown) => String(v).trim().replace(',', '.');
-const normalised = (v: Record<string, unknown>) => ({ ...v, amount: decimal(v['amount']) });
+export const pattern = Validators.pattern(/^\s*\d{1,15}([.,]\d{1,3})?\s*$/);
+export const amount = [Validators.required, pattern];
+export const today = () => new Intl.DateTimeFormat('en-CA').format(new Date());
+export const decimal = (v: unknown) => String(v).trim().replace(',', '.');
+export const normalised = (v: Record<string, unknown>) => ({ ...v, amount: decimal(v['amount']) });
 /** Status codes the stylesheet already colours. */
 const TONE = { PAID: 'ACTIVE', PARTIAL: 'PENDING', UNPAID: 'DELAYED' } as const;
-const methodField = (): Field => ({ name: 'method', label: 'money.method', type: 'select', value: '',
+export const methodField = (): Field => ({ name: 'method', label: 'money.method', type: 'select', value: '',
   options: [{ value: '', labelKey: 'common.none' }, ...PAYMENT_METHODS.map((m) => ({ value: m, labelKey: `money.method_${m}` }))] });
 
 /** The money of one project or, without `projectId`, of the company outside any project. */
@@ -55,6 +55,29 @@ const methodField = (): Field => ({ name: 'method', label: 'money.method', type:
           <b [class.error-text]="t.value.startsWith('-')">{{ t.value | money: currency() }}</b></div>
       }
     </div>
+
+    @if (!projectId() && company.data(); as c) {
+      <div class="mb-3 mt-8"><h2 class="section m-0">{{ 'sources.title' | translate }}</h2></div>
+      <mat-card appearance="outlined">
+        <div class="table-scroll">
+          <table class="data sources">
+            <thead>
+              <tr><th rowspan="2" scope="col">{{ 'sources.source' | translate }}</th><th colspan="3" scope="colgroup">{{ 'money.in' | translate }}</th><th colspan="2" scope="colgroup">{{ 'money.out' | translate }}</th><th rowspan="2" scope="col">{{ 'sources.balance' | translate }}</th></tr>
+              <tr>@for (h of ['sources.received', 'money.toReceive', 'works.notExecuted', 'sources.paid', 'money.toPay']; track h) { <th scope="col">{{ h | translate }}</th> }</tr>
+            </thead>
+            <tbody>
+              @for (s of sources(); track s.key) {
+                <tr>
+                  <td>@if (s.link) { <a [routerLink]="s.link">{{ s.name }}</a> } @else { {{ s.label! | translate }} }</td>
+                  @for (v of s.values; track $index) { <td>{{ v === null ? '—' : (v | money: c.currency) }}</td> }
+                  <td class="font-semibold" [class.error-text]="s.balance.startsWith('-')">{{ s.balance | money: c.currency }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </mat-card>
+    }
 
     @if (projectId() && summary.data(); as m) {
       @if (m.unpriced.days) {
@@ -138,6 +161,20 @@ export class MoneyView implements OnInit {
     ] : [];
   });
 
+  /** One line for each project, then what belongs to none. */
+  readonly sources = computed(() => {
+    const c = this.company.data();
+    if (!c) return [];
+    const minus = (a: string, b: string) => (Number(a) - Number(b)).toFixed(3);
+    return [
+      ...c.projects.map((p) => ({ key: p.id, name: p.name, label: null, link: ['/projects', p.id, 'works'], balance: p.balance,
+        values: [p.received, p.toReceive, p.notExecuted, p.paidOut, p.toPay] })),
+      { key: 'other', name: '', label: 'sources.other', link: null, balance: minus(c.other.received, c.other.paidOut),
+        values: [c.other.received, c.other.toReceive, null, c.other.paidOut, c.other.toPay] },
+      ...(Number(c.wageAdvances) ? [{ key: 'wages', name: '', label: 'sources.wages', link: null, balance: minus('0', c.wageAdvances), values: [null, null, null, c.wageAdvances, null] }] : []),
+    ];
+  });
+
   /** Numbers are for bar lengths only; every figure that is read comes from the server's decimals. */
   readonly charts = computed(() => {
     this.lang();
@@ -197,7 +234,7 @@ export class MoneyView implements OnInit {
     { label: 'common.date', value: (p) => p.date },
     { label: 'money.direction', value: (p) => this.word(p.direction === 'IN' ? 'money.in' : 'money.out') },
     { label: 'money.amount', value: (p) => this.show(p.amount) },
-    { label: 'money.party', value: (p) => p.party },
+    { label: 'money.party', value: (p) => [p.party, p.work].filter(Boolean).join(' · ') || null },
     { label: 'money.method', value: (p) => (p.method ? this.word(`money.method_${p.method}`) : null) },
     { label: 'money.reference', value: (p) => p.reference },
     { label: 'common.note', value: (p) => this.cancelled(p) || p.note },
