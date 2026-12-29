@@ -73,3 +73,17 @@ mat-card > app-table:first-child > .table-scroll, mat-card > .table-scroll:first
 .split { display: flex; gap: 3px; height: 12px; border-radius: 99px; overflow: hidden; }
 .split > span { flex-basis: 0; background: var(--tone, var(--ui-border-strong)); }
 table.sources th[colspan] { text-align: center; border-inline: 1px solid var(--ui-border); }
+
+/* Phones: each table row becomes a card, so nothing is hidden off the side. */
+.act-label { display: none; }
+@media (max-width: 700px) {
+  table.data:not(.sources) thead { display: none; }
+  table.data:not(.sources), table.data:not(.sources) tbody, table.data:not(.sources) tr, table.data:not(.sources) td { display: block; }
+  table.data:not(.sources) tr { padding-block: 8px; border-bottom: 1px solid var(--ui-border); }
+  table.data:not(.sources) td[data-label] { display: flex; justify-content: space-between; gap: 16px; padding: 5px 16px; border: 0; text-align: end; }
+  table.data:not(.sources) td[data-label]::before { content: attr(data-label); color: var(--ui-muted); font-size: 0.75rem; font-weight: 600; text-align: start; }
+  table.data:not(.sources) td.row-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 16px; border: 0; white-space: normal; }
+  .row-actions button.mat-mdc-icon-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 44px; padding: 0 14px; border: 1px solid var(--ui-border-strong); border-radius: 999px; font-size: 0.8125rem; font-weight: 550; }
+  .row-actions button.mat-mdc-icon-button mat-icon { flex: none; width: 20px; height: 20px; font-size: 20px; }
+  .row-actions .act-label { display: inline; }
+}
