@@ -16,6 +16,7 @@ import { UI } from '../shared/material';
 import { MoneyPipe } from '../shared/money.pipe';
 import { PagedList } from '../shared/paged-list';
 import { Ring } from '../shared/ring';
+import { Charges } from './charges';
 
 export const req = [Validators.required];
 /** Up to three decimals (millimes). A comma works as the decimal mark. */
@@ -32,7 +33,7 @@ export const methodField = (): Field => ({ name: 'method', label: 'money.method'
 /** The money of one project or, without `projectId`, of the company outside any project. */
 @Component({
   selector: 'app-money',
-  imports: [...UI, RouterLink, MoneyPipe, BarChart, DataTable, Paged, Ring],
+  imports: [...UI, RouterLink, MoneyPipe, BarChart, DataTable, Paged, Ring, Charges],
   template: `
     @if (projectId()) {
       <app-state [loading]="summary.loading() && !summary.data()" [error]="summary.error()" (retry)="summary.load()" />
@@ -100,6 +101,8 @@ export const methodField = (): Field => ({ name: 'method', label: 'money.method'
         </div>
       }
     }
+
+    @if (!projectId()) { <app-charges (changed)="refresh()" /> }
 
     <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
       <h2 class="section m-0">{{ (projectId() ? 'money.expenses' : 'money.generalExpenses') | translate }}</h2>
@@ -412,7 +415,7 @@ export class MoneyView implements OnInit {
     if (saved) this.refresh();
   }
 
-  private refresh(): void {
+  refresh(): void {
     if (this.projectId()) void this.summary.load();
     else if (this.can('payments.view')) void this.company.load();
     this.expenses.reload();

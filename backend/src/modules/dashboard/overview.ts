@@ -13,6 +13,7 @@ import { paidOf, worksByProject } from '../money/ledger';
 import { sum } from '../money/totals';
 import { PayrollService } from '../payroll/payroll';
 import { TreasuryService } from '../treasury/treasury';
+import { postCharges } from '../money/recurring';
 
 export class PeriodDto {
   @Optional() @IsDateString() from?: string;
@@ -55,6 +56,7 @@ export class OverviewService {
 
   private moved(actor: Actor, period: PeriodDto) {
     return this.db.tenant(actor.companyId, async (tx) => {
+      await postCharges(tx, actor.companyId);
       const today = await companyToday(tx, actor.companyId);
       const from = period.from?.slice(0, 10) ?? `${today.slice(0, 7)}-01`;
       const to = period.to?.slice(0, 10) ?? today;

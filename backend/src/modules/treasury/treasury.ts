@@ -16,6 +16,7 @@ import { AMOUNT, VoidDto } from '../money/money';
 import { INCLUDE, account } from '../payroll/payroll';
 import { sum } from '../money/totals';
 import { addMonths, wagePayouts } from './forecast';
+import { postCharges } from '../money/recurring';
 
 export class DueDto {
   @IsIn(['PAY', 'RECEIVE']) direction: 'PAY' | 'RECEIVE';
@@ -51,6 +52,7 @@ export class TreasuryService {
   /** What is in hand, what is coming, and the first day it is not enough. */
   forecast(actor: Actor, days = 30) {
     return this.db.tenant(actor.companyId, async (tx) => {
+      await postCharges(tx, actor.companyId);
       const today = await companyToday(tx, actor.companyId);
       const until = addDays(today, days);
       const { currency } = await tx.company.findUniqueOrThrow({ where: { id: actor.companyId } });
