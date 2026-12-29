@@ -13,6 +13,8 @@ export interface Field {
   /** `label` is shown as is; `labelKey` is translated. */
   options?: { value: string; label?: string; labelKey?: string }[];
   validators?: ValidatorFn[];
+  /** For a select: a button that creates a missing option, which is then chosen. */
+  add?: { label: string; run: () => Promise<{ value: string; label: string } | null> };
   wide?: boolean;
 }
 
@@ -33,11 +35,14 @@ export interface FormSpec {
           @for (f of spec.fields; track f.name) {
             <mat-form-field [class.col-span-full]="f.wide">
               <mat-label>{{ f.label | translate }}</mat-label>
+              @if (f.add; as add) {
+                <button matSuffix mat-icon-button type="button" (click)="create(f, $event)" [attr.aria-label]="add.label | translate" [matTooltip]="add.label | translate"><mat-icon>add_circle</mat-icon></button>
+              }
               @switch (f.type) {
                 @case ('textarea') { <textarea matInput rows="3" [formControlName]="f.name"></textarea> }
                 @case ('select') {
                   <mat-select [formControlName]="f.name">
-                    @for (o of f.options; track o.value) { <mat-option [value]="o.value">{{ o.labelKey ? (o.labelKey | translate) : o.label }}</mat-option> }
+                    @for (o of options(f); track o.value) { <mat-option [value]="o.value">{{ o.labelKey ? (o.labelKey | translate) : o.label }}</mat-option> }
                   </mat-select>
                 }
                 @case ('multiselect') {
@@ -73,6 +78,21 @@ export class FormDialog {
       ]),
     ),
   );
+
+  /** Options created while the dialog is open, by field. */
+  private readonly created = signal<Record<string, { value: string; label: string; labelKey?: string }[]>>({});
+
+  options(f: Field): NonNullable<Field['options']> {
+    return [...(f.options ?? []), ...(this.created()[f.name] ?? [])];
+  }
+
+  async create(f: Field, event: Event): Promise<void> {
+    event.stopPropagation(); // the button sits inside the select, which would open
+    const option = await f.add!.run();
+    if (!option) return;
+    if (!this.options(f).some((o) => o.value === option.value)) this.created.update((all) => ({ ...all, [f.name]: [...(all[f.name] ?? []), option] }));
+    this.form.controls[f.name]!.setValue(option.value);
+  }
 
   async submit(): Promise<void> {
     this.form.markAllAsTouched();

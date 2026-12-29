@@ -14,6 +14,7 @@ import { Storage } from './common/storage';
 import { Attachments } from './common/attachments';
 import { CompanyMoneyController, MoneyController, MoneyService } from './modules/money/money';
 import { PayrollController, PayrollService } from './modules/payroll/payroll';
+import { SuppliersController, SuppliersService } from './modules/suppliers/suppliers';
 import { WorksController, WorksService } from './modules/works/works';
 import { TreasuryController, TreasuryService } from './modules/treasury/treasury';
 import { DailyReportsController, DailyReportsService } from './modules/daily-reports/daily-reports';
@@ -65,7 +66,7 @@ export class AppModule {
         }),
       ],
       controllers: [HealthController, AuthController, UsersController, RolesController, CompanyController, ProjectsController, AuditController, PlatformController,
-        PlanningController, TasksController, DailyReportsController, EmployeesController, TimeController, DashboardController, MoneyController, CompanyMoneyController, PayrollController, TreasuryController, WorksController, OverviewController],
+        PlanningController, TasksController, DailyReportsController, EmployeesController, TimeController, DashboardController, MoneyController, CompanyMoneyController, PayrollController, TreasuryController, WorksController, OverviewController, SuppliersController],
       providers: [
         { provide: CONFIG, useValue: config },
         { provide: APP_GUARD, useClass: ThrottlerGuard },
@@ -73,7 +74,7 @@ export class AppModule {
         { provide: APP_FILTER, useClass: ErrorFilter },
         Database, Mailer, Storage, PasswordLinks,
         AuthService, OwnCompanies, UsersService, RolesService, CompanyService, ProjectsService, PlatformService,
-        Attachments, PlanningService, TasksService, DailyReportsService, EmployeesService, TimeService, DashboardService, MoneyService, PayrollService, TreasuryService, WorksService, OverviewService,
+        Attachments, PlanningService, TasksService, DailyReportsService, EmployeesService, TimeService, DashboardService, MoneyService, PayrollService, TreasuryService, WorksService, OverviewService, SuppliersService,
       ],
     };
   }

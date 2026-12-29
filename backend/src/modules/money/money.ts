@@ -15,6 +15,7 @@ import { Actor, Client, ClientInfo, CurrentActor } from '../../common/request';
 import type { Upload } from '../../common/storage';
 import { Optional } from '../../common/validation';
 import { trim } from '../auth/dto';
+import { supplierFor } from '../suppliers/suppliers';
 import { companyCash, paidOf, projectCash, statusOf } from './ledger';
 import { spending, sum, totalsBy } from './totals';
 
@@ -31,6 +32,8 @@ export class ExpenseDto {
   @IsIn(CATEGORIES) category: ExpenseCategory;
   @ValidateIf(present) @IsUUID() phaseId?: string | null;
   @Optional() @Transform(trim) @IsString() @MaxLength(150) payee?: string;
+  /** From the list of suppliers; the name and service then come from there. */
+  @ValidateIf(present) @IsUUID() supplierId?: string | null;
   /** What a subcontractor was hired for. */
   @Optional() @Transform(trim) @IsString() @MaxLength(100) service?: string;
   @Optional() @IsString() @MaxLength(100) number?: string;
@@ -84,7 +87,7 @@ const settlement = (amount: Prisma.Decimal, payments: { amount: Prisma.Decimal; 
 };
 const presentExpense = (e: Prisma.ExpenseGetPayload<{ include: typeof EXPENSE }>) => ({
   id: e.id, date: toDay(e.date), amount: money(e.amount), category: e.category, phaseId: e.phaseId, phase: e.phase?.name ?? null,
-  payee: e.payee, service: e.service, number: e.number, dueDate: toDay(e.dueDate), note: e.note, by: fullName(e.createdBy), voided: !!e.voidedAt, voidReason: e.voidReason,
+  payee: e.payee, supplierId: e.supplierId, service: e.service, number: e.number, dueDate: toDay(e.dueDate), note: e.note, by: fullName(e.createdBy), voided: !!e.voidedAt, voidReason: e.voidReason,
   ...settlement(e.amount, e.payments), attachments: e.attachments.map(presentFile),
 });
 const presentInvoice = (i: Prisma.ClientInvoiceGetPayload<{ include: typeof INVOICE }>) => ({
@@ -162,8 +165,10 @@ export class MoneyService {
         throw badRequest('INVALID_REFERENCE', 'Choose a phase of the project');
       }
       const amount = new Prisma.Decimal(dto.amount);
+      const supplier = dto.supplierId ? await supplierFor(tx, dto.supplierId, dto.category) : null;
       const data = {
-        date: fromDay(dto.date), amount, category: dto.category, phaseId: dto.phaseId || null, payee: dto.payee ?? null, service: dto.service || null,
+        date: fromDay(dto.date), amount, category: dto.category, phaseId: dto.phaseId || null, supplierId: supplier?.id ?? null,
+        payee: supplier?.name ?? dto.payee ?? null, service: dto.service || supplier?.service || null,
         number: dto.number || null, dueDate: dto.dueDate ? fromDay(dto.dueDate) : null, note: dto.note ?? null,
       };
       if (!id) {

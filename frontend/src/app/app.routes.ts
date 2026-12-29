@@ -25,6 +25,8 @@ export const routes: Routes = [
       { path: 'payroll', canActivate: [permission('employees.manage_salary')], loadComponent: () => import('./features/payroll').then((m) => m.PayrollPage) },
       { path: 'payroll/:employeeId', canActivate: [permission('employees.manage_salary')], loadComponent: () => import('./features/payroll').then((m) => m.PayrollWorkerPage) },
       { path: 'materials', canActivate: [permission('expenses.view')], loadComponent: () => import('./features/materials').then((m) => m.MaterialsPage) },
+      { path: 'suppliers', loadComponent: () => import('./features/suppliers').then((m) => m.SuppliersPage) },
+      { path: 'suppliers/:supplierId', loadComponent: () => import('./features/suppliers').then((m) => m.SupplierPage) },
       { path: 'workforce', loadComponent: () => workforce().then((m) => m.WorkforcePage) },
       { path: 'workforce/:employeeId', loadComponent: () => workforce().then((m) => m.EmployeePage) },
       { path: 'clients', canActivate: [permission('projects.view')], loadComponent: () => workforce().then((m) => m.ClientsPage) },

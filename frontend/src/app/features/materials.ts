@@ -5,7 +5,9 @@ import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { MaterialCosts } from '../core/operations';
 import { Fetched } from '../shared/data';
-import { formOpener } from '../shared/form-dialog';
+import { NotifyService } from '../core/notify.service';
+import { Field, formOpener } from '../shared/form-dialog';
+import { supplierField } from '../shared/supplier-picker';
 import { UI } from '../shared/material';
 import { MoneyPipe } from '../shared/money.pipe';
 import { dates } from './payroll';
@@ -58,6 +60,8 @@ const req = [Validators.required];
 export class MaterialsPage {
   private readonly http = inject(HttpClient);
   private readonly form = formOpener();
+  private readonly supplier = supplierField();
+  private readonly notify = inject(NotifyService);
   readonly format = dates();
   readonly data = new Fetched<MaterialCosts>(() => '/api/v1/material-costs');
 
@@ -70,13 +74,20 @@ export class MaterialsPage {
 
   async add(): Promise<void> {
     const projects = this.data.data()!.projects;
+    let who: Field;
+    try {
+      who = await this.supplier('MATERIALS');
+    } catch (error) {
+      this.notify.error(error);
+      return;
+    }
     const saved = await this.form({
       title: 'materialCosts.add',
       fields: [
         { name: 'projectId', label: 'common.project', type: 'select', value: projects[0]?.id, validators: req, wide: true, options: projects.map((p) => ({ value: p.id, label: p.name })) },
         { name: 'amount', label: 'money.amount', validators: [...req, Validators.pattern(/^\s*\d{1,15}([.,]\d{1,3})?\s*$/)] },
         { name: 'date', label: 'common.date', type: 'date', value: new Intl.DateTimeFormat('en-CA').format(new Date()), validators: req },
-        { name: 'payee', label: 'money.payee', wide: true },
+        who,
         { name: 'note', label: 'materialCosts.what', wide: true },
       ],
       save: ({ projectId, ...v }) =>
