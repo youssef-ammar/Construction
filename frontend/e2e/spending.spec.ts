@@ -57,14 +57,15 @@ test('the owner sees where the money goes', async ({ page }) => {
   await nav('Workforce');
   await page.getByRole('link', { name: 'Mo Mason' }).click();
   await page.getByRole('button', { name: 'Set pay' }).click();
-  await dialog.getByLabel('Daily rate').fill('60');
+  await dialog.getByLabel('Hourly rate').fill('7,5');
   await save();
 
   await openProject('Money');
   await expect(tile('Spent')).toHaveText(/60\.000/);
   await page.getByRole('button', { name: 'Add expense' }).click();
+  await page.getByRole('menuitem', { name: 'Material supplier' }).click();
   await dialog.getByLabel('Amount').fill('1250,500'); // comma decimal, as typed in Tunisia
-  await dialog.getByLabel('Paid to').fill('Cement Co');
+  await dialog.getByLabel('Supplier name').fill('Cement Co');
   await save();
   await expect(tile('Spent')).toHaveText(/1,310\.500/);
   await page.getByRole('button', { name: 'Add money received' }).click();
@@ -88,9 +89,9 @@ test('the owner sees where the money goes', async ({ page }) => {
   await expect(page.getByText('Cancelled: Wrong project').first()).toBeVisible(); // the expense and its payment
 
   await nav('Dashboard');
-  const row = page.getByRole('row', { name: /Hill School/ });
-  await expect(row).toContainText('60.000');
+  const row = page.locator('.bar-row', { hasText: 'Hill School' });
   await expect(row).toContainText('5,000.000');
+  await expect(page.locator('.flow-in')).toContainText('5,000.000');
   await shot(page, '31-dashboard-money');
 
   await page.getByRole('button', { name: 'Language' }).click();
@@ -113,8 +114,9 @@ test('the owner sees where the money goes', async ({ page }) => {
   // A 10,000 bill with 4,000 paid: only the 4,000 has left, and the rest is still owed.
   await openProject('Money');
   await page.getByRole('button', { name: 'Add expense' }).click();
+  await page.getByRole('menuitem', { name: 'Material supplier' }).click();
   await dialog.getByLabel('Amount', { exact: true }).fill('10000');
-  await dialog.getByLabel('Paid to').fill('Steel Co');
+  await dialog.getByLabel('Supplier name').fill('Steel Co');
   await dialog.getByRole('combobox', { name: 'Paid now' }).click();
   await page.getByRole('option', { name: 'Nothing yet' }).click();
   await save();
@@ -135,6 +137,7 @@ test('the owner sees where the money goes', async ({ page }) => {
   await nav('Company money');
   await expect(tile('Money paid out')).toHaveText(/4,000\.000/);
   await page.getByRole('button', { name: 'Add expense' }).click();
+  await page.getByRole('menuitem', { name: 'Other expense' }).click();
   await dialog.getByLabel('Amount', { exact: true }).fill('900');
   await dialog.getByLabel('Paid to').fill('Office landlord');
   await save();

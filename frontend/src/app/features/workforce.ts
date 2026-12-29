@@ -146,8 +146,7 @@ export class WorkforcePage {
           @if (pay.data()?.compensation; as c) {
             <dl class="details">
               <div><dt>{{ 'employees.monthly' | translate }}</dt><dd>{{ c.monthlySalary | money: c.currency }}</dd></div>
-              <div><dt>{{ 'employees.daily' | translate }}</dt><dd>{{ c.dailyRate | money: c.currency }}</dd></div>
-              <div><dt>{{ 'employees.hourly' | translate }}</dt><dd>{{ c.hourlyRate | money: c.currency }}</dd></div>
+              <div><dt>{{ 'employees.hourly' | translate }}</dt><dd>{{ hourly(c) | money: c.currency }}</dd></div>
               <div><dt>{{ 'employees.multiplier' | translate }}</dt><dd>× {{ c.overtimeMultiplier }}</dd></div>
             </dl>
           }
@@ -198,17 +197,25 @@ export class EmployeePage implements OnInit {
     if (await this.editor(e)) await this.employee.load();
   }
 
+  /** Pay may have been entered as a day's rate, which then counts. */
+  hourly(c: Compensation): string {
+    return Number(c.dailyRate) ? (Number(c.dailyRate) / 8).toFixed(3) : c.hourlyRate;
+  }
+
   async setPay(): Promise<void> {
     const c = this.pay.data()?.compensation;
     const saved = await this.form({
       title: 'employees.setPay',
       fields: [
-        { name: 'dailyRate', label: 'employees.daily', value: c?.dailyRate ?? '0', validators: req, wide: true },
+        { name: 'hourlyRate', label: 'employees.hourly', value: c ? this.hourly(c) : '', validators: [...req, Validators.pattern(/^\s*\d{1,12}([.,]\d{1,3})?\s*$/)], wide: true },
         { name: 'monthlySalary', label: 'employees.monthly', value: c?.monthlySalary ?? '0', validators: req },
-        { name: 'hourlyRate', label: 'employees.hourly', value: c?.hourlyRate ?? '0', validators: req },
         { name: 'overtimeMultiplier', label: 'employees.multiplier', type: 'number', value: String(c?.overtimeMultiplier ?? 1.5), validators: req },
       ],
-      save: (v) => firstValueFrom(this.http.put(`${this.url()}/compensation`, v)),
+      // Both are kept in step: a day is eight hours.
+      save: (v) => {
+        const hourlyRate = String(v['hourlyRate']).trim().replace(',', '.');
+        return firstValueFrom(this.http.put(`${this.url()}/compensation`, { ...v, hourlyRate, dailyRate: (Number(hourlyRate) * 8).toFixed(3) }));
+      },
     });
     if (saved) await this.pay.load();
   }

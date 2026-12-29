@@ -101,7 +101,22 @@ export const methodField = (): Field => ({ name: 'method', label: 'money.method'
 
     <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
       <h2 class="section m-0">{{ (projectId() ? 'money.expenses' : 'money.generalExpenses') | translate }}</h2>
-      @if (can('expenses.create')) { <button mat-flat-button type="button" (click)="expense(null)"><mat-icon>add</mat-icon>{{ 'money.addExpense' | translate }}</button> }
+      @if (can('expenses.create')) {
+        <button mat-flat-button type="button" [matMenuTriggerFor]="kinds"><mat-icon>add</mat-icon>{{ 'money.addExpense' | translate }}</button>
+        <mat-menu #kinds="matMenu">
+          <button mat-menu-item type="button" (click)="expense(null, 'MATERIALS')"><mat-icon>local_shipping</mat-icon>{{ 'expenseKind.MATERIALS' | translate }}</button>
+          <button mat-menu-item type="button" (click)="expense(null, 'SUBCONTRACTOR')"><mat-icon>handyman</mat-icon>{{ 'expenseKind.SUBCONTRACTOR' | translate }}</button>
+          @if (projectId() ? can('attendance.view') : can('employees.manage_salary')) {
+            <a mat-menu-item [routerLink]="projectId() ? ['/projects', projectId(), 'attendance'] : ['/payroll']"><mat-icon>engineering</mat-icon>{{ 'expenseKind.EMPLOYEES' | translate }}</a>
+          }
+          <button mat-menu-item type="button" (click)="expense(null, 'OTHER')"><mat-icon>more_horiz</mat-icon>{{ 'expenseKind.OTHER' | translate }}</button>
+        </mat-menu>
+      }
+    </div>
+    <div class="chips mb-3" role="group" [attr.aria-label]="'money.category' | translate">
+      @for (k of kindFilters; track k) {
+        <button type="button" [class.on]="kind() === k" [attr.aria-pressed]="kind() === k" (click)="showKind(k)">{{ (k ? 'expenseKind.' + k : 'common.all') | translate }}</button>
+      }
     </div>
     <app-paged [list]="expenses"><app-table [rows]="expenses.items()" [columns]="expenseColumns" [actions]="expenseActions" /></app-paged>
     <input #file type="file" accept="image/*,.pdf" hidden (change)="upload(file)" />
@@ -124,6 +139,8 @@ export const methodField = (): Field => ({ name: 'method', label: 'money.method'
 })
 export class MoneyView implements OnInit {
   readonly projectId = input<string>();
+  readonly kindFilters = ['', 'MATERIALS', 'SUBCONTRACTOR'] as const;
+  readonly kind = signal<string>('');
   private readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly translate = inject(TranslateService);
@@ -200,7 +217,7 @@ export class MoneyView implements OnInit {
   readonly expenseColumns: Column<Expense>[] = [
     { label: 'common.date', value: (e) => e.date },
     { label: 'money.payee', value: (e) => [e.payee, e.number].filter(Boolean).join(' · ') || null },
-    { label: 'money.category', value: (e) => [this.word(`expenseCategory.${e.category}`), e.phase].filter(Boolean).join(' · ') },
+    { label: 'money.category', value: (e) => [this.word(`expenseCategory.${e.category}`), e.service, e.phase].filter(Boolean).join(' · ') },
     { label: 'money.amount', value: (e) => this.show(e.amount) },
     { label: 'money.outstanding', value: (e) => (e.voided ? '' : this.show(e.outstanding)) },
     { label: 'money.status', value: (e) => this.state(e), badge: (e) => (e.voided ? 'CANCELLED' : TONE[e.status]) },
@@ -253,7 +270,14 @@ export class MoneyView implements OnInit {
     return this.auth.can(permission, this.projectId());
   }
 
-  async expense(e: Expense | null): Promise<void> {
+  showKind(kind: string): void {
+    this.kind.set(kind);
+    this.expenses.filter('category', kind);
+  }
+
+  /** A new expense starts from who is paid; workers are paid from their hours, not here. */
+  async expense(e: Expense | null, kind: string = e?.category ?? 'OTHER'): Promise<void> {
+    const named = kind === 'MATERIALS' || kind === 'SUBCONTRACTOR';
     const phases = this.summary.data()?.phases ?? [];
     const paying: Field[] = e ? [] : [
       { name: 'paidNow', label: 'money.paidNow', type: 'select', value: 'FULL', options: [{ value: 'FULL', labelKey: 'money.paidFull' }, { value: 'NONE', labelKey: 'money.paidNone' }] },
@@ -261,22 +285,24 @@ export class MoneyView implements OnInit {
       methodField(),
     ];
     const saved = await this.form({
-      title: e ? 'common.edit' : 'money.addExpense',
+      title: e ? 'common.edit' : `expenseKind.${kind}`,
       fields: [
+        ...(!e && named ? [{ name: 'payee', label: `expenseParty.${kind}`, validators: req, wide: true }] : []),
+        ...(kind === 'SUBCONTRACTOR' ? [{ name: 'service', label: 'money.service', value: e?.service, validators: e ? [] : req, wide: true }] : []),
         { name: 'amount', label: 'money.amount', value: e?.amount, validators: amount },
         { name: 'date', label: 'common.date', type: 'date', value: e?.date ?? today(), validators: req },
-        { name: 'category', label: 'money.category', type: 'select', value: e?.category ?? (this.projectId() ? 'MATERIALS' : 'OTHER'), validators: req,
-          options: EXPENSE_CATEGORIES.map((c) => ({ value: c, labelKey: `expenseCategory.${c}` })) },
+        ...(!e && named ? [] : [{ name: 'category', label: 'money.category', type: 'select' as const, value: kind, validators: req,
+          options: EXPENSE_CATEGORIES.filter((c) => e || !['MATERIALS', 'SUBCONTRACTOR', 'LABOUR'].includes(c)).map((c) => ({ value: c, labelKey: `expenseCategory.${c}` })) }]),
         ...(this.projectId() ? [{ name: 'phaseId', label: 'tasks.phase', type: 'select' as const, value: e?.phaseId ?? '',
           options: [{ value: '', labelKey: 'common.none' }, ...phases.map((p) => ({ value: p.id, label: p.name }))] }] : []),
         ...paying,
-        { name: 'payee', label: 'money.payee', value: e?.payee, wide: true },
+        ...(!e && named ? [] : [{ name: 'payee', label: 'money.payee', value: e?.payee, wide: true }]),
         { name: 'number', label: 'money.invoiceNumber', value: e?.number },
         { name: 'dueDate', label: 'money.dueDate', type: 'date', value: e?.dueDate },
         { name: 'note', label: 'common.note', type: 'textarea', value: e?.note, wide: true },
       ],
       save: (v) => {
-        const { paidNow, paidPart, ...rest } = normalised(v) as Record<string, unknown>;
+        const { paidNow, paidPart, ...rest } = { category: kind, ...normalised(v) } as Record<string, unknown>;
         const part = paidPart ? decimal(paidPart) : '';
         const paidAmount = part || (paidNow === 'FULL' ? (rest['amount'] as string) : undefined);
         const body = e ? rest : { ...rest, paidAmount };

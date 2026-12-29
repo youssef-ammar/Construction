@@ -57,11 +57,11 @@ function wageActions() {
             name: 'projectId', label: 'common.project', type: 'select', value: projectId, wide: true,
             options: [{ value: '', labelKey: 'payroll.usualRate' }, ...w.projects.map((p) => ({ value: p.id, label: p.name }))],
           },
-          { name: 'dailyRate', label: 'payroll.newRate', value: '', validators: amount },
+          { name: 'hourlyRate', label: 'payroll.newRate', value: '', validators: amount },
           { name: 'effectiveFrom', label: 'payroll.fromDate', type: 'date', value: today(), validators: req },
         ],
         save: (v) =>
-          firstValueFrom(http.post(`${url(w.id)}/rates`, { dailyRate: decimal(v['dailyRate']), effectiveFrom: v['effectiveFrom'], projectId: v['projectId'] || undefined })),
+          firstValueFrom(http.post(`${url(w.id)}/rates`, { hourlyRate: decimal(v['hourlyRate']), effectiveFrom: v['effectiveFrom'], projectId: v['projectId'] || undefined })),
       }),
     schedule: (w: PayAccount) =>
       form({
@@ -121,13 +121,13 @@ type Filter = 'ALL' | 'DUE' | 'DAILY' | 'WEEKLY' | 'MONTHLY';
                 <a class="row-title" [routerLink]="['/payroll', w.id]">{{ w.name }}</a>
                 <div class="muted text-xs">{{ w.position }}</div>
                 <div class="text-xs font-semibold">
-                  @if (+w.dailyRate) { {{ w.dailyRate | money: p.currency }} {{ 'payroll.perDay' | translate }} }
+                  @if (+w.dailyRate) { {{ w.hourlyRate | money: p.currency }} {{ 'payroll.perHour' | translate }} }
                   @else if (!w.projectRates) { <span class="error-text">{{ 'payroll.noRate' | translate }}</span> }
                 </div>
                 @if (w.projectRates) { <div class="muted text-xs">{{ 'payroll.ownRates' | translate: { n: w.projectRates } }}</div> }
               </div>
             </div>
-            <div class="fig"><small>{{ 'payroll.days' | translate }}</small><b>{{ w.daysThisMonth }}</b><span>{{ 'payroll.weekDays' | translate: { n: w.daysThisWeek } }}</span></div>
+            <div class="fig"><small>{{ 'payroll.hours' | translate }}</small><b>{{ w.hoursThisMonth }} h</b><span>{{ 'payroll.daysWorked' | translate: { n: w.daysThisMonth } }}</span></div>
             <div class="fig"><small>{{ 'payroll.earned' | translate }}</small><b>{{ w.earned | money: p.currency }}</b></div>
             <div class="fig"><small>{{ 'payroll.paid' | translate }}</small><b>{{ w.paid | money: p.currency }}</b></div>
             <div class="fig owed" [class.due]="+w.dueNow > 0"><small>{{ (+w.owed < 0 ? 'payroll.advance' : 'payroll.owed') | translate }}</small><b>{{ abs(w.owed) | money: p.currency }}</b>
@@ -196,7 +196,7 @@ export class PayrollPage {
       </app-page-header>
 
       <mat-card appearance="outlined" class="sum-line">
-        <div><small>{{ 'payroll.earned' | translate }}</small><b>{{ w.earned | money: w.currency }}</b><span>{{ 'payroll.daysWorked' | translate: { n: w.daysTotal } }}</span></div>
+        <div><small>{{ 'payroll.earned' | translate }}</small><b>{{ w.earned | money: w.currency }}</b><span>{{ w.hoursTotal }} h · {{ 'payroll.daysWorked' | translate: { n: w.daysTotal } }}</span></div>
         <i aria-hidden="true">−</i>
         <div><small>{{ 'payroll.paid' | translate }}</small><b>{{ w.paid | money: w.currency }}</b>
           <span>@if (w.lastPaid; as l) { {{ 'payroll.lastPaid' | translate }} {{ format.day(l.date) }} }</span></div>
@@ -214,8 +214,8 @@ export class PayrollPage {
         @for (p of w.projects; track p.id) {
           <div class="row flex-wrap">
             <div class="min-w-40 flex-1"><div class="row-title">{{ p.name }}</div>
-              <div class="muted text-xs">{{ 'payroll.daysWorked' | translate: { n: p.days } }} · {{ p.earned | money: w.currency }}</div></div>
-            <div class="text-end"><b>@if (+p.dailyRate) { {{ p.dailyRate | money: w.currency }} {{ 'payroll.perDay' | translate }} } @else { {{ 'payroll.noRate' | translate }} }</b>
+              <div class="muted text-xs">{{ p.hours }} h · {{ 'payroll.daysWorked' | translate: { n: p.days } }} · {{ p.earned | money: w.currency }}</div></div>
+            <div class="text-end"><b>@if (+p.dailyRate) { {{ p.hourlyRate | money: w.currency }} {{ 'payroll.perHour' | translate }} } @else { {{ 'payroll.noRate' | translate }} }</b>
               <div class="muted text-xs">{{ (p.ownRate ? 'payroll.ownRate' : 'payroll.usualRate') | translate }}</div></div>
             <button mat-stroked-button type="button" (click)="rate(w, p.id)">{{ 'payroll.setRate' | translate }}</button>
             @if (p.ownRate) { <button mat-icon-button type="button" (click)="useUsual(p.id)" [attr.aria-label]="'payroll.useUsual' | translate" [matTooltip]="'payroll.useUsual' | translate"><mat-icon>undo</mat-icon></button> }
@@ -228,8 +228,8 @@ export class PayrollPage {
           <h2 class="section">{{ 'payroll.byRate' | translate }}</h2>
           @for (r of w.byRate; track $index) {
             <div class="row">
-              <div><div class="row-title">{{ r.project }} · @if (r.dailyRate) { {{ r.dailyRate | money: w.currency }} {{ 'payroll.perDay' | translate }} } @else { {{ 'payroll.noRate' | translate }} }</div>
-                <div class="muted text-xs">{{ format.day(r.from) }} → {{ format.day(r.to) }} · {{ 'payroll.daysWorked' | translate: { n: r.days } }}@if (r.overtime) { · {{ 'attendance.overtime' | translate }} {{ r.overtime }} h }</div></div>
+              <div><div class="row-title">{{ r.project }} · @if (r.hourlyRate) { {{ r.hourlyRate | money: w.currency }} {{ 'payroll.perHour' | translate }} } @else { {{ 'payroll.noRate' | translate }} }</div>
+                <div class="muted text-xs">{{ format.day(r.from) }} → {{ format.day(r.to) }} · {{ r.hours }} h · {{ 'payroll.daysWorked' | translate: { n: r.days } }}@if (r.overtime) { · {{ 'attendance.overtime' | translate }} {{ r.overtime }} h }</div></div>
               <b>{{ r.earned | money: w.currency }}</b>
             </div>
           } @empty { <app-empty icon="event_busy" /> }
@@ -238,7 +238,7 @@ export class PayrollPage {
         <mat-card appearance="outlined" class="p-5">
           <h2 class="section">{{ 'payroll.byMonth' | translate }}</h2>
           @for (m of w.byMonth; track m.month) {
-            <div class="row"><div><div class="row-title">{{ format.month(m.month) }}</div><div class="muted text-xs">{{ 'payroll.daysWorked' | translate: { n: m.days } }}</div></div><b>{{ m.earned | money: w.currency }}</b></div>
+            <div class="row"><div><div class="row-title">{{ format.month(m.month) }}</div><div class="muted text-xs">{{ m.hours }} h · {{ 'payroll.daysWorked' | translate: { n: m.days } }}</div></div><b>{{ m.earned | money: w.currency }}</b></div>
           } @empty { <app-empty icon="calendar_month" /> }
         </mat-card>
 

@@ -185,6 +185,12 @@ Switching ends the session and opens one for the linked account, so row-level se
 Emails are unique among sign-in accounts only. The password belongs to the sign-in account; name, phone and language
 follow the person. Only platform administrators can add a company to themselves.
 
+### 9.3 Dashboard
+`/dashboard/overview` (needs `payments.view`) gives money in and out between two dates, by project and by kind: suppliers
+(`MATERIALS`), subcontractors (with the `service` they were hired for), employees (wages) and the rest. Its urgent list
+is always as of today: a coming shortfall, wages due, late bills, work done but unpaid, then what is due within a week.
+Pay is entered and shown by the hour; it is stored as a rate for a day of eight hours.
+
 ## 10. Roadmap
 1. Foundation (done). 2. Core operations (done). 3. Money tracking (done).
 4. To decide with the owner: notifications, offline daily reports, exports, documents.

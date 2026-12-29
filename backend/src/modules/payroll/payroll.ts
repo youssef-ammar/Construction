@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Injectable, Param, ParseUUIDPi
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsDateString, IsIn, IsInt, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsIn, IsInt, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { Authenticated, RequirePermission } from '../../access/decorators';
 import { audit } from '../../common/audit';
 import { Database, Tx } from '../../common/database/database';
@@ -29,7 +29,9 @@ export class ScheduleDto {
   @Type(() => Number) @IsInt() @Min(1) @Max(28) payDay: number;
 }
 export class RateDto {
-  @Matches(AMOUNT) dailyRate: string;
+  /** One of the two: a day is eight hours. */
+  @ValidateIf((o: RateDto) => o.hourlyRate === undefined) @Matches(AMOUNT) dailyRate?: string;
+  @Optional() @Matches(AMOUNT) hourlyRate?: string;
   @IsDateString() effectiveFrom: string;
   @Optional() @IsUUID() projectId?: string;
 }
@@ -46,6 +48,8 @@ type Worker = Prisma.EmployeeGetPayload<{ include: typeof INCLUDE }>;
 const money = (d: Prisma.Decimal) => d.toFixed(3);
 const zero = new Prisma.Decimal(0);
 
+const hourly = (daily: Prisma.Decimal | string) => money(new Prisma.Decimal(daily).dividedBy(STANDARD_DAY_HOURS));
+
 /** The agreed daily rate on a day: for one project, or the usual one when `projectId` is null. */
 const rateOn = (worker: Worker, projectId: string | null, day: string) =>
   [...worker.rates].reverse().find((r) => r.projectId === projectId && toDay(r.effectiveFrom)! <= day)?.dailyRate;
@@ -61,10 +65,13 @@ export function account(worker: Worker, today: string) {
   const due = Prisma.Decimal.max(zero, sum(days.filter((d) => toDay(d.date)! <= last).map((d) => d.cost ?? zero)).minus(paid));
   const countSince = (from: string) => new Set(days.filter((d) => toDay(d.date)! >= from).map((d) => toDay(d.date))).size;
   const agreed = rateOn(worker, null, today);
-  const current = agreed ?? worker.compensations[0]?.dailyRate ?? (worker.compensations[0]?.hourlyRate.times(STANDARD_DAY_HOURS) || zero);
+  const pay = worker.compensations[0];
+  const current = agreed ?? (pay?.dailyRate.gt(0) ? pay.dailyRate : (pay?.hourlyRate.times(STANDARD_DAY_HOURS) ?? zero));
+  const month = days.filter((d) => toDay(d.date)!.startsWith(today.slice(0, 7)));
   return {
     id: worker.id, reference: worker.reference, name: fullName(worker), position: worker.position, active: worker.status !== 'TERMINATED',
-    frequency: worker.payFrequency as Frequency, payDay: worker.payDay, dailyRate: money(current),
+    frequency: worker.payFrequency as Frequency, payDay: worker.payDay, dailyRate: money(current), hourlyRate: hourly(current),
+    hoursThisMonth: sum(month.map((d) => d.hours)).toNumber(), hoursTotal: sum(days.map((d) => d.hours)).toNumber(),
     projectRates: new Set(worker.rates.filter((r) => r.projectId).map((r) => r.projectId)).size,
     daysThisWeek: countSince(addDays(today, -((fromDay(today).getUTCDay() + 6) % 7))),
     daysThisMonth: countSince(`${today.slice(0, 7)}-01`),
@@ -114,6 +121,7 @@ export class PayrollService {
         for (const d of days) groups.set(key(d), [...(groups.get(key(d)) ?? []), d]);
         return [...groups].map(([k, list]) => ({
           key: k, days: new Set(list.map((d) => toDay(d.date))).size, from: toDay(list.at(-1)!.date)!, to: toDay(list[0]!.date)!,
+          hours: sum(list.map((d) => d.hours)).toNumber(),
           overtime: list.reduce((n, d) => n + d.overtimeHours.toNumber(), 0), earned: money(sum(list.map((d) => d.cost ?? zero))),
         }));
       };
@@ -125,13 +133,17 @@ export class PayrollService {
         currency, today, ...account(worker, today),
         // "3 months at 50, then 60": days and money at each daily rate.
         byRate: group((d) => `${d.project.name}|${daily(d.costRate)}`)
-          .map(({ key, ...g }) => ({ project: key.slice(0, key.lastIndexOf('|')), dailyRate: key.slice(key.lastIndexOf('|') + 1) || null, ...g }))
+          .map(({ key, ...g }) => {
+            const dailyRate = key.slice(key.lastIndexOf('|') + 1) || null;
+            return { project: key.slice(0, key.lastIndexOf('|')), dailyRate, hourlyRate: dailyRate && hourly(dailyRate), ...g };
+          })
           .sort((a, b) => a.project.localeCompare(b.project) || a.from.localeCompare(b.from)),
         projects: [...projects].sort((a, b) => a[1].localeCompare(b[1])).map(([projectId, name]) => {
           const own = rateOn(worker, projectId, today);
           const worked = days.filter((d) => d.projectId === projectId);
           return {
-            id: projectId, name, ownRate: worker.rates.some((r) => r.projectId === projectId), dailyRate: own ? money(own) : usual,
+            id: projectId, name, ownRate: worker.rates.some((r) => r.projectId === projectId), dailyRate: own ? money(own) : usual, hourlyRate: hourly(own ?? usual),
+            hours: sum(worked.map((d) => d.hours)).toNumber(),
             days: new Set(worked.map((d) => toDay(d.date))).size, earned: money(sum(worked.map((d) => d.cost ?? zero))),
           };
         }),
@@ -201,7 +213,7 @@ export class PayrollService {
         const first = worker.employmentDate ?? worker.rel_Attendance_employee.at(-1)?.date;
         if (first && first < from) await save(first, old);
       }
-      await save(from, dto.dailyRate);
+      await save(from, dto.hourlyRate ? new Prisma.Decimal(dto.hourlyRate).times(STANDARD_DAY_HOURS) : dto.dailyRate!);
       // Days from that date on are priced again, so a rate entered late still counts.
       await this.reprice(tx, { employeeId: id, date: { gte: from }, ...(projectId && { projectId }) });
       const latest = await tx.employeeRate.findFirst({ where: { employeeId: id, projectId: null, effectiveFrom: { lte: fromDay(today) } }, orderBy: { effectiveFrom: 'desc' } });

@@ -896,6 +896,8 @@ model Expense {
   amount      Decimal         @db.Decimal(18, 3)
   category    ExpenseCategory
   payee       String?
+  /// What a subcontractor was hired for.
+  service     String?
   note        String?
   createdById String          @map("created_by_id") @db.Uuid
   voidedAt    DateTime?       @map("voided_at") @db.Timestamptz(3)
