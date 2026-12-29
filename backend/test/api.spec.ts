@@ -51,7 +51,7 @@ async function addUser(company: string, email: string, companyRole?: string): Pr
 
 beforeAll(async () => {
   const env = { ...process.env, DATABASE_URL: appUrl, MIGRATION_DATABASE_URL: ownerUrl };
-  execFileSync('npx', ['prisma', 'migrate', 'deploy'], { env, stdio: 'pipe' });
+  execFileSync(process.execPath, [require.resolve('prisma/build/index.js'), 'migrate', 'deploy'], { env, stdio: 'pipe' });
   await applyGrants(ownerUrl, appUrl);
   owner = new PrismaClient({ datasourceUrl: ownerUrl });
 
