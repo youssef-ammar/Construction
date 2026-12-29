@@ -36,14 +36,14 @@ The Docker setup in `deploy/` still works and is not used by this deployment.
      `openssl rand -hex 32`. The release step creates this role. Never use the owner here.
 2. **Backblaze B2:** create a private bucket in the EU region. Set its lifecycle to "keep only the last
    version". Create an application key limited to that bucket. `S3_ENDPOINT` is `https://s3.<region>.backblazeb2.com`.
-3. **Render:** New > Blueprint, pick this repository and the `deploy` branch (`render.yaml`). Enter the
+3. **Render:** New > Blueprint, pick this repository and the `master` branch (`render.yaml`). Enter the
    values it asks for. `SEED_PASSWORD` needs at least 10 characters. After the first successful deploy,
    delete `SEED_PASSWORD`.
 4. **Cloudflare Pages:** connect the repository.
 
    | Setting | Value |
    |---|---|
-   | Production branch | `deploy` |
+   | Production branch | `master` |
    | Root directory | `frontend` |
    | Build command | `npm run build` |
    | Output directory | `dist/frontend/browser` |
@@ -61,15 +61,15 @@ The Docker setup in `deploy/` still works and is not used by this deployment.
 
 ## Redeploy, migrations, logs
 
-- Push to `deploy`. Pages builds it; Render deploys once the GitHub checks pass.
+- Push to `master`. Pages builds it; Render deploys once the GitHub checks pass.
 - Migrations run in the Render build (`npm run release`). A failed migration fails the build and the
   previous version keeps running. A migration that succeeds before a later failure stays applied.
 - Logs: Render > service > Logs (API); Cloudflare > Pages project > Functions logs (forwarder).
 
 ## Backups and restore
 
-Until both secrets are set, the run is skipped. The schedule runs only from the default branch, so make `deploy` the default branch (or merge the
-workflow into it). `BACKUP_DATABASE_URL` is the Neon owner string. Keep the passphrase somewhere safe.
+Until both secrets are set, the run is skipped. The schedule runs only from the default branch (`master`).
+`BACKUP_DATABASE_URL` is the Neon owner string. Keep the passphrase somewhere safe.
 Neon itself keeps only a few hours of restore history. Uploaded files in B2 are not part of the dump.
 
 To restore, download the artifact, then into an **empty** database:

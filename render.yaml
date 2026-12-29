@@ -5,7 +5,7 @@ services:
     runtime: node
     plan: free
     region: frankfurt
-    branch: deploy
+    branch: master
     rootDir: backend
     # The free plan has no shell or release step, so migrations run at the end of the build.
     buildCommand: npm ci --include=dev && npm run build && npm run release
