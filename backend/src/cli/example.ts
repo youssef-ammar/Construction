@@ -16,7 +16,7 @@ const MARK = 'company.replaced_with_example';
 
 /** Children before parents. Accounts, roles, sessions, departments and the audit trail stay. */
 export const CLEARED = [
-  'attachments', 'payments', 'money_dues', 'cash_balances', 'client_payments', 'wage_payments', 'expenses', 'client_invoices', 'work_items', 'suppliers', 'recurring_expenses',
+  'attachments', 'payments', 'money_dues', 'cash_balances', 'client_payments', 'wage_payments', 'expenses', 'client_invoices', 'work_items', 'suppliers', 'recurring_expenses', 'expense_categories',
   'timesheet_entries', 'timesheets', 'leave_requests', 'attendances', 'report_lines', 'daily_reports', 'task_comments', 'task_dependencies', 'task_assignees',
   'tasks', 'milestones', 'phase_measurements', 'project_phases', 'team_members', 'teams', 'project_assignments', 'employee_rates', 'employee_compensations',
   'certifications', 'employees', 'project_members', 'sites', 'projects', 'clients',
