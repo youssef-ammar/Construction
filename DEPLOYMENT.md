@@ -66,6 +66,13 @@ The Docker setup in `deploy/` still works and is not used by this deployment.
   previous version keeps running. A migration that succeeds before a later failure stays applied.
 - Logs: Render > service > Logs (API); Cloudflare > Pages project > Functions logs (forwarder).
 
+## Example data (deletes a company's data)
+
+Set `EXAMPLE_COMPANY` on Render to the exact name of one company and deploy with a rebuild. The release step then
+deletes that company's projects, money, suppliers, clients and workers, and creates one invented project. Accounts,
+roles, departments, company settings and the audit log stay; other companies are not touched. It runs once per company: later deploys do
+nothing. Remove the variable afterwards. There is no undo inside the app: take a Neon backup first.
+
 ## Backups and restore
 
 Until both secrets are set, the run is skipped. The schedule runs only from the default branch (`master`).

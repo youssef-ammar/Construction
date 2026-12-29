@@ -11,7 +11,7 @@
     "seed": "node --env-file-if-exists=.env -r ts-node/register src/cli/seed.ts",
     "build": "prisma generate && tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
-    "release": "prisma migrate deploy && node dist/cli/db-grants.js && node dist/cli/seed.js",
+    "release": "prisma migrate deploy && node dist/cli/db-grants.js && node dist/cli/seed.js && node dist/cli/example.js",
     "start:dev": "tsc -p tsconfig.build.json && node --env-file=.env dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node scripts/postgres.mjs -- npx jest --runInBand",
