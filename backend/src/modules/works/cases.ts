@@ -1,33 +1,19 @@
-import { Prisma } from '@prisma/client';
+import { Prisma, WorkStatus } from '@prisma/client';
 import { sum } from '../money/totals';
 
 const zero = new Prisma.Decimal(0);
 
 export interface Priced {
   amount: Prisma.Decimal;
-  quantity: Prisma.Decimal | null;
-  executed: Prisma.Decimal;
+  status: WorkStatus;
 }
 
-export interface Cases {
-  total: Prisma.Decimal;
-  executedPaid: Prisma.Decimal;
-  executedUnpaid: Prisma.Decimal;
-  notExecuted: Prisma.Decimal;
-  /** Paid before the work was done. Kept apart, so the four parts always add up to the total. */
-  advance: Prisma.Decimal;
-}
+/** The total and how much of it has each status, so the four parts always add up to the total. */
+export type Cases = Record<'total' | WorkStatus, Prisma.Decimal>;
 
-/** Splits the price of one piece of work by what is done and what is paid. */
-export function casesOf(work: Priced, paid: Prisma.Decimal): Cases {
-  const done = work.amount.times(work.executed).dividedBy(work.quantity ?? 100).toDecimalPlaces(3);
-  return {
-    total: work.amount,
-    executedPaid: Prisma.Decimal.min(done, paid),
-    executedUnpaid: Prisma.Decimal.max(zero, done.minus(paid)),
-    notExecuted: work.amount.minus(Prisma.Decimal.max(done, paid)),
-    advance: Prisma.Decimal.max(zero, paid.minus(done)),
-  };
+/** The whole price of a work counts under the status chosen for it. */
+export function casesOf({ amount, status }: Priced): Cases {
+  return { total: amount, executedPaid: zero, executedUnpaid: zero, notExecuted: zero, advance: zero, [status]: amount };
 }
 
 export function addCases(list: Cases[]): Cases {

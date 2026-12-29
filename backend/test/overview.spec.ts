@@ -71,8 +71,8 @@ describe('the overview', () => {
   });
 
   it('puts late payments first, then work to be paid for, then what is due this week', async () => {
-    const work = (await boss.post(`/projects/${villa}/works`, { name: 'Walls', date: today, price: '10000', supplement: false }).expect(201)).body.id;
-    await boss.post(`/projects/${villa}/works/${work}/progress`, { executed: '50' }).expect(204);
+    const work = (await boss.post(`/projects/${villa}/works`, { name: 'Walls', date: today, price: '5000', supplement: false }).expect(201)).body.id;
+    await boss.post(`/projects/${villa}/works/${work}/status`, { status: 'executedUnpaid' }).expect(204);
     const { urgent, more } = await view();
     expect(urgent.filter((u: { kind: string }) => u.kind !== 'WAGES')).toEqual([
       { kind: 'PAY', label: 'Cement Co', amount: '400.000', date: day(-3), late: true, projectId: villa },

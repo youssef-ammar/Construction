@@ -55,20 +55,20 @@ async function fill(tx: Tx, company: { id: string; currency: string; timezone: s
     { companyId, name: 'Résidence Les Oliviers', contactName: 'Leïla Mansour', phone: '+216 00 000 002', email: 'contact@example.com', address: 'Nabeul' },
   ] });
 
-  // The contract and its supplements: [name, unit price, quantity, unit, done, received, supplement, agreed on].
+  // The contract and its supplements: [name, unit price, quantity, unit, done, received, supplement, agreed on, status].
   const works = ([
-    ['Terrassement et fondations', 28000, null, null, 100, 28000, false, -80],
-    ['Gros œuvre : dalles et poteaux', 145, 320, 'm²', 240, 25000, false, -80],
-    ['Maçonnerie', 32, 540, 'm²', 200, 0, false, -80],
-    ['Plomberie et sanitaires', 14500, null, null, 30, 0, false, -80],
-    ['Électricité', 12800, null, null, 0, 0, false, -80],
-    ['Carrelage', 42, 280, 'm²', 0, 0, false, -80],
-    ['Peinture', 9.5, 900, 'm²', 0, 0, false, -80],
-    ['Mur de clôture', 120, 45, 'ml', 45, 5400, true, -45],
-    ['Piscine 6 × 3 m', 22000, null, null, 20, 6000, true, -20],
-    ['Pergola en bois', 4800, null, null, 0, 0, true, -6],
-  ] as const).map(([name, price, quantity, unit, executed, received, supplement, agreed]) => ({
-    received, row: { ...by, id: randomUUID(), name, price: d(price), quantity: quantity && d(quantity), unit, executed: d(executed), supplement, date: on(agreed), amount: d(price).times(quantity ?? 1) },
+    ['Terrassement et fondations', 28000, null, null, 100, 28000, false, -80, 'executedPaid'],
+    ['Gros œuvre : dalles et poteaux', 145, 320, 'm²', 240, 25000, false, -80, 'executedUnpaid'],
+    ['Maçonnerie', 32, 540, 'm²', 200, 0, false, -80, 'executedUnpaid'],
+    ['Plomberie et sanitaires', 14500, null, null, 30, 0, false, -80, 'notExecuted'],
+    ['Électricité', 12800, null, null, 0, 0, false, -80, 'notExecuted'],
+    ['Carrelage', 42, 280, 'm²', 0, 0, false, -80, 'notExecuted'],
+    ['Peinture', 9.5, 900, 'm²', 0, 0, false, -80, 'notExecuted'],
+    ['Mur de clôture', 120, 45, 'ml', 45, 5400, true, -45, 'executedPaid'],
+    ['Piscine 6 × 3 m', 22000, null, null, 20, 6000, true, -20, 'advance'],
+    ['Pergola en bois', 4800, null, null, 0, 0, true, -6, 'notExecuted'],
+  ] as const).map(([name, price, quantity, unit, executed, received, supplement, agreed, status]) => ({
+    received, row: { ...by, id: randomUUID(), name, price: d(price), quantity: quantity && d(quantity), unit, executed: d(executed), status, supplement, date: on(agreed), amount: d(price).times(quantity ?? 1) },
   }));
 
   const projectId = randomUUID();

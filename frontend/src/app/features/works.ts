@@ -80,15 +80,15 @@ export class WorksView implements OnInit {
     return { supplement, title: `works.${key}`, hint: `works.${key}Hint`, add: supplement ? 'works.addSupplement' : 'works.add', rows: (this.works.data()?.items ?? []).filter((i) => i.supplement === supplement) };
   }));
 
-  /** The first cell carries the unit price and the note, and the split of a work that is partly done or paid. */
+  /** The first cell carries the unit price and the note, so the status and the buttons fit beside it. */
   readonly columns = computed<Column<Work>[]>(() => [
-    { label: 'works.name', value: (w) => [w.name, w.quantity && `${Number(w.quantity)} ${w.unit ?? ''} × ${this.show(w.price)}`, w.voided ? `${this.word('money.cancelled')}: ${w.voidReason}` : w.note, this.breakdown(w)].filter(Boolean).join(' · ') },
+    { label: 'works.name', value: (w) => [w.name, w.quantity && `${Number(w.quantity)} ${w.unit ?? ''} × ${this.show(w.price)}`, w.voided ? `${this.word('money.cancelled')}: ${w.voidReason}` : w.note].filter(Boolean).join(' · ') },
     { label: 'works.amount', value: (w) => this.show(w.total) },
     { label: 'works.done', value: (w) => (w.quantity ? `${w.percent}% (${Number(w.executed)} ${w.unit ?? ''})` : `${w.percent}%`) },
     {
       label: 'common.status',
-      value: (w) => (w.voided ? '' : this.word(`works.${this.statusOf(w) ?? 'partial'}`)),
-      badge: (w) => (w.voided ? '' : TONE[this.statusOf(w) ?? 'executedUnpaid'] ?? 'NONE'),
+      value: (w) => (w.voided ? '' : this.word(`works.${w.status}`)),
+      badge: (w) => (w.voided ? '' : TONE[w.status] ?? 'NONE'),
     },
   ]);
   readonly actions: RowAction<Work>[] = [
@@ -134,27 +134,11 @@ export class WorksView implements OnInit {
     });
   }
 
-  /** The status that covers the whole work, or null when it is only partly done or paid. */
-  statusOf(w: Work): (typeof PARTS)[number] | null {
-    return PARTS.find((part) => Number(w[part]) === Number(w.total)) ?? null;
-  }
-
-  private breakdown(w: Work): string {
-    if (w.voided || this.statusOf(w)) return '';
-    return PARTS.filter((part) => some(w[part])).map((part) => `${this.word(`works.${part}`)} : ${this.show(w[part])}`).join(' · ');
-  }
-
   async setStatus(w: Work): Promise<void> {
-    // The paid statuses record a payment, which needs its own right.
-    const options = PARTS.filter((part) => this.can('payments.create') || part === 'executedUnpaid' || part === 'notExecuted');
     await this.save({
       title: 'works.setStatus',
-      fields: [
-        { name: 'status', label: 'common.status', type: 'select', value: this.statusOf(w), validators: req, wide: true,
-          options: options.map((part) => ({ value: part, labelKey: `works.${part}` })) },
-        { name: 'date', label: 'works.paymentDate', type: 'date', value: today(), validators: req },
-        methodField(),
-      ],
+      fields: [{ name: 'status', label: 'common.status', type: 'select', value: w.status, validators: req, wide: true,
+        options: PARTS.map((part) => ({ value: part, labelKey: `works.${part}` })) }],
       save: (v) => firstValueFrom(this.http.post(`${this.url()}/${w.id}/status`, v)),
     });
   }
@@ -172,8 +156,7 @@ export class WorksView implements OnInit {
     await this.save({
       title: 'money.recordPayment',
       fields: [
-        // What is done and unpaid is what is normally being paid.
-        { name: 'amount', label: 'money.amount', value: some(w.executedUnpaid) ? w.executedUnpaid : w.outstanding, validators: amount },
+        { name: 'amount', label: 'money.amount', value: w.outstanding, validators: amount },
         { name: 'date', label: 'common.date', type: 'date', value: today(), validators: req },
         methodField(),
         { name: 'reference', label: 'money.reference' },
