@@ -85,18 +85,35 @@ interface Draft { employeeId: string; name: string; self: boolean; status: strin
       @for (r of rows(); track r.employeeId) {
         <div class="row flex-wrap px-4">
           <span class="person min-w-48 flex-1"><app-avatar size="sm" [name]="r.name" /><span class="row-title">{{ r.name }}</span></span>
-          <select class="control" [value]="r.status" (change)="set(r, 'status', $any($event.target).value)" [disabled]="!canRecord() || r.self" [attr.aria-label]="'common.status' | translate">
-            <option value="">—</option>
-            @for (s of statuses; track s) { <option [value]="s" [selected]="s === r.status">{{ 'attendanceStatus.' + s | translate }}</option> }
-          </select>
+          <div class="chips" role="group" [attr.aria-label]="('common.status' | translate) + ' · ' + r.name">
+            @for (s of statuses; track s) {
+              <button type="button" [class.on]="r.status === s" [attr.aria-pressed]="r.status === s" (click)="set(r, 'status', s)" [disabled]="!canRecord() || r.self">{{ 'attendanceStatus.' + s | translate }}</button>
+            }
+          </div>
+          @if (!r.status || r.status === 'PRESENT') {
           <label class="muted text-xs font-medium">{{ 'attendance.hours' | translate }}
             <input class="control num" type="number" min="0" max="24" step="0.5" [value]="r.hours" (change)="set(r, 'hours', +$any($event.target).value)" [disabled]="!canRecord() || r.self" /></label>
           <label class="muted text-xs font-medium">{{ 'attendance.overtime' | translate }}
             <input class="control num" type="number" min="0" max="24" step="0.5" [value]="r.overtimeHours" (change)="set(r, 'overtimeHours', +$any($event.target).value)" [disabled]="!canRecord() || r.self" /></label>
+          }
         </div>
       }
-    </mat-card>`,
-  styles: `.num { width: 5rem; margin-inline-start: 6px; }`,
+    </mat-card>
+    @if (canRecord()) {
+      <div class="save-bar"><button mat-flat-button type="button" (click)="save()" [disabled]="!dirty()">{{ 'attendance.saveDay' | translate }}</button></div>
+    }`,
+  styles: `
+    .num { width: 5rem; margin-inline-start: 6px; }
+    .save-bar { display: none; }
+    @media (max-width: 700px) {
+      .row .person { flex-basis: 100%; }
+      .row .chips { width: 100%; }
+      .row .chips button { flex: 1 0 auto; min-height: 44px; padding: 0 8px; white-space: nowrap; }
+      .num { height: 44px; }
+      .filters > button[mat-flat-button] { display: none; }
+      .save-bar { display: grid; position: sticky; bottom: 0; z-index: 5; padding: 12px 0; background: linear-gradient(to top, var(--ui-surface) 60%, transparent); }
+      .save-bar button { height: 48px; }
+    }`,
 })
 export class AttendanceView implements OnInit {
   readonly projectId = input.required<string>();

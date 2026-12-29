@@ -101,3 +101,10 @@ mat-card.burn { display: flex; flex-direction: row; flex-wrap: wrap; align-items
   .cover-body { padding: 18px; }
 }
 @media print { main router-outlet + * > * { animation: none; } }
+
+/* Phones: a short project header, so the day's work starts on the first screen. */
+@media (max-width: 700px) {
+  .cover { min-height: 0; margin-bottom: 12px; border-radius: 20px; }
+  .cover h1 { margin-bottom: 6px; font-size: 1.4rem; }
+  .cover-ref, .cover-facts > span:not(.badge) { display: none; }
+}

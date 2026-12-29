@@ -131,7 +131,7 @@ export interface RowAction<T> {
           @for (row of rows(); track $index) {
             <tr>
               @for (c of columns(); track c.label) {
-                <td>
+                <td [attr.data-label]="c.label | translate">
                   <div [class.person]="c.avatar">
                     @if (c.avatar) { <app-avatar size="sm" [name]="'' + (c.value(row) ?? '')" /> }
                     @if (c.link) { <a [routerLink]="c.link(row)">{{ c.value(row) }}</a> }
@@ -141,11 +141,11 @@ export interface RowAction<T> {
                 </td>
               }
               @if (actions().length) {
-                <td class="whitespace-nowrap text-end">
+                <td class="row-actions whitespace-nowrap text-end">
                   @for (a of actions(); track a.label) {
                     @if (!a.show || a.show(row)) {
                       <button mat-icon-button type="button" (click)="a.run(row)" [matTooltip]="a.label | translate" [attr.aria-label]="a.label | translate">
-                        <mat-icon>{{ a.icon }}</mat-icon>
+                        <mat-icon>{{ a.icon }}</mat-icon><span class="act-label" aria-hidden="true">{{ a.label | translate }}</span>
                       </button>
                     }
                   }
