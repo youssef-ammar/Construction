@@ -48,7 +48,7 @@ export class ReportsView implements OnInit {
 @Component({
   imports: [...UI, RouterLink, DatePipe],
   template: `
-    <app-page-header [heading]="'report.date' | translate">
+    <app-page-header [heading]="(reportId() === 'new' ? 'report.new' : 'approvalType.daily_report') | translate">
       <a mat-button [routerLink]="['/projects', id(), 'reports']">{{ 'projects.reports' | translate }}</a>
       @if (report(); as r) {
         <span class="badge" [attr.data-status]="r.status">{{ 'sheetStatus.' + r.status | translate }}</span>
@@ -60,22 +60,42 @@ export class ReportsView implements OnInit {
     @if (!loading() && !error()) {
       @if (report()?.rejectionReason; as reason) { <p class="notice" role="alert"><mat-icon aria-hidden="true">error</mat-icon>{{ 'report.rejected' | translate }}: {{ reason }}</p> }
       <mat-card appearance="outlined" class="p-5">
+        <!-- What a supervisor fills in every day comes first; the rest is under "More details". -->
         <form [formGroup]="form" class="form-grid">
           <mat-form-field><mat-label>{{ 'report.date' | translate }}</mat-label><input matInput type="date" formControlName="reportDate" /></mat-form-field>
-          <mat-form-field><mat-label>{{ 'report.site' | translate }}</mat-label>
-            <mat-select formControlName="siteId"><mat-option value="">{{ 'common.none' | translate }}</mat-option>
-              @for (s of sites(); track s.id) { <mat-option [value]="s.id">{{ s.name }}</mat-option> }</mat-select></mat-form-field>
-          <mat-form-field><mat-label>{{ 'report.weather' | translate }}</mat-label><input matInput formControlName="weather" /></mat-form-field>
           <mat-form-field><mat-label>{{ 'report.workers' | translate }}</mat-label><input matInput type="number" min="0" formControlName="workersPresent" /></mat-form-field>
-          <mat-form-field><mat-label>{{ 'report.hours' | translate }}</mat-label><input matInput type="number" min="0" max="24" step="0.5" formControlName="workingHours" /></mat-form-field>
-          <div class="self-center">
-            @if (editable()) { <button mat-button type="button" (click)="locate()"><mat-icon>my_location</mat-icon>{{ 'report.location' | translate }}</button> }
-            @if (form.controls.latitude.value !== null) { <span class="muted text-sm" dir="ltr">{{ form.controls.latitude.value }}, {{ form.controls.longitude.value }}</span> }
-          </div>
-          @for (f of textFields; track f[0]) {
-            <mat-form-field class="col-span-full"><mat-label>{{ f[1] | translate }}</mat-label><textarea matInput rows="2" [formControlName]="f[0]"></textarea></mat-form-field>
-          }
+          <mat-form-field class="col-span-full"><mat-label>{{ 'report.performed' | translate }}</mat-label><textarea matInput rows="3" formControlName="workPerformed"></textarea></mat-form-field>
+          <mat-form-field class="col-span-full"><mat-label>{{ 'report.problems' | translate }}</mat-label><textarea matInput rows="3" formControlName="problems"></textarea></mat-form-field>
+          <mat-form-field class="col-span-full"><mat-label>{{ 'report.safety' | translate }}</mat-label><textarea matInput rows="3" formControlName="safetyIncidents"></textarea></mat-form-field>
         </form>
+
+        <h2 class="section mt-4">{{ 'report.photos' | translate }}</h2>
+        @if (report(); as r) {
+          @for (a of r.attachments; track a.id) {
+            <div class="row"><span class="flex-1 truncate">{{ a.name }}</span>
+              <button mat-icon-button type="button" (click)="download(url() + '/' + r.id + '/attachments/' + a.id, a.name)" [attr.aria-label]="'common.download' | translate"><mat-icon>download</mat-icon></button></div>
+          }
+          @if (editable()) {
+            <button mat-button type="button" (click)="file.click()">{{ 'common.upload' | translate }}</button>
+            <input #file type="file" accept="image/*,video/mp4,.pdf,.docx,.xlsx" capture="environment" hidden (change)="upload(file)" />
+          }
+        } @else { <p class="muted">{{ 'report.saveFirst' | translate }}</p> }
+
+        <details class="more" [open]="!editable() || hasMore() || lines.invalid || form.controls.workingHours.invalid">
+          <summary>{{ 'report.more' | translate }}</summary>
+          <form [formGroup]="form" class="form-grid">
+            <mat-form-field><mat-label>{{ 'report.site' | translate }}</mat-label>
+              <mat-select formControlName="siteId"><mat-option value="">{{ 'common.none' | translate }}</mat-option>
+                @for (s of sites(); track s.id) { <mat-option [value]="s.id">{{ s.name }}</mat-option> }</mat-select></mat-form-field>
+            <mat-form-field><mat-label>{{ 'report.weather' | translate }}</mat-label><input matInput formControlName="weather" /></mat-form-field>
+            <mat-form-field><mat-label>{{ 'report.hours' | translate }}</mat-label><input matInput type="number" min="0" max="24" step="0.5" formControlName="workingHours" /></mat-form-field>
+            <div class="self-center">
+              @if (editable()) { <button mat-button type="button" (click)="locate()"><mat-icon>my_location</mat-icon>{{ 'report.location' | translate }}</button> }
+              @if (form.controls.latitude.value !== null) { <span class="muted text-sm" dir="ltr">{{ form.controls.latitude.value }}, {{ form.controls.longitude.value }}</span> }
+            </div>
+            <mat-form-field class="col-span-full"><mat-label>{{ 'report.delays' | translate }}</mat-label><textarea matInput rows="3" formControlName="delays"></textarea></mat-form-field>
+            <mat-form-field class="col-span-full"><mat-label>{{ 'report.comments' | translate }}</mat-label><textarea matInput rows="3" formControlName="comments"></textarea></mat-form-field>
+          </form>
 
         <h2 class="section">{{ 'report.lines' | translate }}</h2>
         @for (line of lines.controls; track line) {
@@ -91,18 +111,7 @@ export class ReportsView implements OnInit {
           </form>
         }
         @if (editable()) { <button mat-button type="button" (click)="addLine()">{{ 'report.addLine' | translate }}</button> }
-
-        <h2 class="section mt-4">{{ 'report.photos' | translate }}</h2>
-        @if (report(); as r) {
-          @for (a of r.attachments; track a.id) {
-            <div class="row"><span class="flex-1 truncate">{{ a.name }}</span>
-              <button mat-icon-button type="button" (click)="download(url() + '/' + r.id + '/attachments/' + a.id, a.name)" [attr.aria-label]="'common.download' | translate"><mat-icon>download</mat-icon></button></div>
-          }
-          @if (editable()) {
-            <button mat-button type="button" (click)="file.click()">{{ 'common.upload' | translate }}</button>
-            <input #file type="file" accept="image/*,video/mp4,.pdf,.docx,.xlsx" capture="environment" hidden (change)="upload(file)" />
-          }
-        } @else { <p class="muted">{{ 'report.saveFirst' | translate }}</p> }
+        </details>
 
         <div class="mt-4 flex flex-wrap gap-2">
           @if (editable()) {
@@ -140,7 +149,6 @@ export class ReportPage implements OnChanges {
   private readonly fb = inject(FormBuilder);
   readonly download = downloader();
   readonly kinds = LINE_KINDS;
-  readonly textFields = TEXT_FIELDS;
   readonly report = signal<Report | null>(null);
   readonly sites = signal<Plan['sites']>([]);
   readonly loading = signal(true);
@@ -163,6 +171,12 @@ export class ReportPage implements OnChanges {
   /** The router reuses this page when a first save turns "new" into an id, so react to the inputs. */
   ngOnChanges(): void {
     void this.load();
+  }
+
+  /** A saved report that already says something under "More details" shows it. */
+  hasMore(): boolean {
+    const r = this.report();
+    return !!r && !!(r.siteId || r.weather || r.delays || r.comments || r.lines.length || r.latitude !== null);
   }
 
   url = () => `/api/v1/projects/${this.id()}/reports`;

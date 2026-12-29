@@ -373,6 +373,7 @@
     "URGENT": "Urgent"
   },
   "report": {
+    "more": "More details",
     "new": "New report",
     "date": "Report date",
     "site": "Site",
