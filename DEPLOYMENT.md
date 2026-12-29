@@ -68,7 +68,7 @@ The Docker setup in `deploy/` still works and is not used by this deployment.
 
 ## Backups and restore
 
-The schedule runs only from the default branch, so make `deploy` the default branch (or merge the
+Until both secrets are set, the run is skipped. The schedule runs only from the default branch, so make `deploy` the default branch (or merge the
 workflow into it). `BACKUP_DATABASE_URL` is the Neon owner string. Keep the passphrase somewhere safe.
 Neon itself keeps only a few hours of restore history. Uploaded files in B2 are not part of the dump.
 
