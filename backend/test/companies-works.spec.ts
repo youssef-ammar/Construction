@@ -183,3 +183,40 @@ describe('one person with several companies', () => {
     await expect(h.owner.user.create({ data: { companyId: rivalCompany, email: EMAIL, firstName: 'X', lastName: 'Y', passwordHash: admin.passwordHash } })).rejects.toMatchObject({ code: 'P2002' });
   });
 });
+
+describe('one status for a whole piece of work', () => {
+  let at: string, id: string;
+  const set = (status: string) => rival.post(`${at}/${id}/status`, { status, date: today });
+  const item = async () => (await rival.get(at).expect(200)).body.items[0];
+
+  beforeAll(async () => {
+    // The other company's owner: earlier tests change the first owner's password.
+    const other = (await rival.post('/projects', { reference: 'W-2', name: 'Annex' }).expect(201)).body.id;
+    at = `/projects/${other}/works`;
+    id = (await rival.post(at, { name: 'Roof', date: today, supplement: false, quantity: '40', price: '50' }).expect(201)).body.id;
+  });
+
+  it('marks it done or not done while nothing was paid', async () => {
+    await set('executedUnpaid').expect(204);
+    expect(await item()).toMatchObject({ executed: '40', executedUnpaid: '2000.000' });
+    await set('notExecuted').expect(204);
+    expect(await item()).toMatchObject({ executed: '0', notExecuted: '2000.000' });
+  });
+
+  it('records what is still owed when it is paid, once', async () => {
+    await set('advance').expect(204);
+    expect(await item()).toMatchObject({ advance: '2000.000', outstanding: '0.000' });
+    await set('executedPaid').expect(204);
+    expect(await item()).toMatchObject({ executedPaid: '2000.000', outstanding: '0.000' });
+  });
+
+  it('does not forget money received', async () => {
+    await set('executedUnpaid').expect(409);
+    await set('notExecuted').expect(409);
+    expect(await item()).toMatchObject({ executedPaid: '2000.000' });
+  });
+
+  it('refuses a status that does not exist', async () => {
+    await set('done').expect(400);
+  });
+});

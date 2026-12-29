@@ -1,14 +1,14 @@
 import { Body, Controller, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Prisma } from '@prisma/client';
+import { PaymentMethod, Prisma } from '@prisma/client';
 import { Transform } from 'class-transformer';
-import { IsBoolean, IsDateString, IsNotEmpty, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
+import { IsBoolean, IsDateString, IsIn, IsNotEmpty, IsString, Matches, MaxLength, ValidateIf } from 'class-validator';
 import { ProjectPermission } from '../../access/decorators';
 import { audit } from '../../common/audit';
 import { Database, Tx } from '../../common/database/database';
-import { fromDay, toDay } from '../../common/dates';
-import { badRequest, conflict, notFound } from '../../common/errors';
-import { fullName, writableProject } from '../../common/lookups';
+import { addDays, fromDay, toDay } from '../../common/dates';
+import { badRequest, conflict, forbidden, notFound } from '../../common/errors';
+import { companyToday, fullName, writableProject } from '../../common/lookups';
 import { Actor, Client, ClientInfo, CurrentActor } from '../../common/request';
 import { Optional } from '../../common/validation';
 import { trim } from '../auth/dto';
@@ -17,6 +17,8 @@ import { AMOUNT, VoidDto } from '../money/money';
 import { sum } from '../money/totals';
 import { Cases, addCases, casesOf } from './cases';
 
+const STATUSES = ['executedPaid', 'executedUnpaid', 'notExecuted', 'advance'] as const;
+const METHODS = Object.values(PaymentMethod);
 const present = (_: unknown, value: unknown) => value !== null && value !== '' && value !== undefined;
 
 export class WorkDto {
@@ -36,6 +38,14 @@ export class NewWorkDto extends WorkDto {
 export class ProgressDto {
   /** The quantity done so far, or a percentage when the price is fixed. */
   @Matches(/^\d{1,15}(\.\d{1,3})?$/) executed: string;
+}
+
+/** One status for the whole of a piece of work, chosen by hand. */
+export class StatusDto {
+  @IsIn(STATUSES) status: (typeof STATUSES)[number];
+  /** Of the payment of what is still owed, when the status says it is paid. */
+  @IsDateString() date: string;
+  @ValidateIf(present) @IsIn(METHODS) method?: PaymentMethod;
 }
 
 const INCLUDE = { payments: true, createdBy: true } satisfies Prisma.WorkItemInclude;
@@ -105,6 +115,32 @@ export class WorksService {
     });
   }
 
+  /** Sets what is done to all or nothing, and records what is still owed as received when the status says paid. */
+  async status(actor: Actor, projectId: string, id: string, dto: StatusDto, client: Client): Promise<void> {
+    await this.db.tenant(actor.companyId, async (tx) => {
+      const work = await this.live(tx, projectId, id);
+      const done = dto.status === 'executedPaid' || dto.status === 'executedUnpaid';
+      const paid = dto.status === 'executedPaid' || dto.status === 'advance';
+      // Money received stays received: its payments are cancelled first, deliberately.
+      if (!paid && work.payments.some((p) => !p.voidedAt)) throw conflict('HAS_PAYMENTS', 'Cancel the payments of this work first');
+      const owed = work.amount.minus(paidOf(work.payments));
+      if (paid && owed.gt(0)) {
+        if (!actor.access.can('payments.create', projectId)) throw forbidden();
+        if (dto.date.slice(0, 10) > addDays(await companyToday(tx, actor.companyId), 1)) throw badRequest('FUTURE_DATE', 'The date is in the future');
+        const payment = await tx.payment.create({
+          data: {
+            companyId: actor.companyId, projectId, workItemId: id, createdById: actor.id,
+            direction: 'IN', category: 'CLIENT', date: fromDay(dto.date), amount: owed, method: dto.method || null,
+          },
+        });
+        await audit(tx, actor, client, { action: 'payments.create', entityType: 'payment', entityId: payment.id, after: { workItemId: id, amount: money(owed), date: dto.date } });
+      }
+      const executed = done ? work.quantity ?? new Prisma.Decimal(100) : new Prisma.Decimal(0);
+      await tx.workItem.update({ where: { id }, data: { executed } });
+      await audit(tx, actor, client, { action: 'works.status', entityType: 'work_item', entityId: id, before: { executed: work.executed }, after: { status: dto.status, executed } });
+    });
+  }
+
   async cancel(actor: Actor, projectId: string, id: string, dto: VoidDto, client: Client): Promise<void> {
     await this.db.tenant(actor.companyId, async (tx) => {
       // Money received stays received: its payments are cancelled first, deliberately.
@@ -155,6 +191,11 @@ export class WorksController {
   @ProjectPermission('invoices.update') @Post(':workId/progress') @HttpCode(204)
   progress(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('workId', ParseUUIDPipe) w: string, @Body() dto: ProgressDto, @ClientInfo() c: Client) {
     return this.works.progress(a, p, w, dto, c);
+  }
+
+  @ProjectPermission('invoices.update') @Post(':workId/status') @HttpCode(204)
+  status(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) p: string, @Param('workId', ParseUUIDPipe) w: string, @Body() dto: StatusDto, @ClientInfo() c: Client) {
+    return this.works.status(a, p, w, dto, c);
   }
 
   @ProjectPermission('invoices.delete') @Post(':workId/cancel') @HttpCode(204)
