@@ -126,14 +126,15 @@ export class Shell {
   readonly items = computed(() => {
     const me = this.auth.me();
     return [
-      { path: '/quick', group: 'nav.groupWork', label: 'nav.quick', icon: 'add_circle', show: this.auth.can('expenses.create') },
+      { path: '/projects', group: 'nav.groupSetup', label: 'nav.projects', icon: 'apartment', show: true },
+      { path: '/categories', group: 'nav.groupSetup', label: 'nav.categories', icon: 'category', show: this.auth.can('expenses.view') },
+      { path: '/ouvriers', group: 'nav.groupSetup', label: 'nav.ouvriers', icon: 'engineering', show: this.auth.can('employees.manage_salary') },
+      { path: '/quick', group: 'nav.groupDaily', label: 'nav.quick', icon: 'add_circle', show: this.auth.can('expenses.create') },
+      { path: '/pointage', group: 'nav.groupDaily', label: 'nav.pointage', icon: 'how_to_reg', show: !!me?.permissions.any.includes('attendance.create') },
       { path: '/dashboard', group: 'nav.groupWork', label: 'nav.dashboard', icon: 'dashboard', show: true },
-      { path: '/projects', group: 'nav.groupWork', label: 'nav.projects', icon: 'apartment', show: true },
       { path: '/my-work', group: 'nav.groupWork', label: 'nav.mywork', icon: 'assignment_ind', show: true },
       { path: '/finance', group: 'nav.groupMoney', label: 'nav.finance', icon: 'request_quote', show: this.auth.can('expenses.view') },
       { path: '/statistics', group: 'nav.groupMoney', label: 'nav.statistics', icon: 'bar_chart', show: this.auth.can('payments.view') },
-      { path: '/categories', group: 'nav.groupMoney', label: 'nav.categories', icon: 'category', show: this.auth.can('expenses.view') },
-      { path: '/suppliers', group: 'nav.groupMoney', label: 'nav.suppliers', icon: 'local_shipping', show: !!me?.permissions.any.some((p) => p === 'suppliers.view' || p === 'expenses.view') },
       { path: '/payroll', group: 'nav.groupMoney', label: 'nav.payroll', icon: 'payments', show: this.auth.can('employees.manage_salary') },
       { path: '/treasury', group: 'nav.groupMoney', label: 'nav.treasury', icon: 'account_balance', show: this.auth.can('payments.view') },
       { path: '/materials', group: 'nav.groupMoney', label: 'nav.materials', icon: 'inventory_2', show: this.auth.can('expenses.view') },
@@ -149,7 +150,7 @@ export class Shell {
     ].filter((i) => i.show);
   });
   readonly groups = computed(() =>
-    ['nav.groupWork', 'nav.groupMoney', 'nav.groupDelivery', 'nav.groupPeople', 'nav.groupAdmin']
+    ['nav.groupSetup', 'nav.groupDaily', 'nav.groupWork', 'nav.groupMoney', 'nav.groupDelivery', 'nav.groupPeople', 'nav.groupAdmin']
       .map((label) => ({ label, items: this.items().filter((i) => i.group === label) }))
       .filter((g) => g.items.length),
   );

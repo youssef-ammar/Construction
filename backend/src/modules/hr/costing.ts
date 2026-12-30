@@ -21,7 +21,7 @@ export async function priceAttendance(tx: Tx, where: Prisma.AttendanceWhereInput
     const multiplier = row.overtimeMultiplier ?? current?.overtimeMultiplier ?? new Prisma.Decimal(1);
     await tx.attendance.update({
       where: { id: row.id },
-      data: rate ? { costRate: rate, overtimeMultiplier: multiplier, cost: dayCost(row.hours, row.overtimeHours, rate, multiplier) } : { cost: null },
+      data: rate ? { costRate: rate, overtimeMultiplier: multiplier, cost: dayCost(row.hours, row.overtimeHours, rate, multiplier).plus(row.overtimeAmount) } : { cost: null },
     });
   }
 }

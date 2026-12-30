@@ -184,7 +184,17 @@ export interface RecurringCharge { id: string; name: string; amount: string; cat
 export interface RecurringCharges { currency: string; total: string; items: RecurringCharge[] }
 
 export type CategoryFlow = 'EXPENSE' | 'REVENUE';
-export interface Provider { id: string; name: string; phone: string | null }
+export interface Provider { id: string; name: string; phone: string | null; total: string; outstanding: string }
+export interface Ouvriers { currency: string; items: { id: string; name: string; position: string | null; phone: string | null; dailyRate: string; owed: string }[] }
+export interface Fiche {
+  currency: string; today: string; month: string; id: string; name: string; position: string | null; phone: string | null; dailyRate: string;
+  days: { day: number; worked: number; acompte: string }[];
+  totals: { worked: number; wages: string; overtime: string; bonus: string; acompte: string; rest: string };
+  balance: string; unpricedDays: number;
+  bonuses: { id: string; date: string; amount: string; note: string | null }[];
+}
+export interface PointageRow { employeeId: string; name: string; position: string | null; days: number; overtimeAmount: string; elsewhere: number }
+export interface Pointage { date: string; projectId: string; projects: { id: string; name: string }[]; rows: PointageRow[] }
 export interface ExpenseCategoryTotal { id: string; name: string; flow: CategoryFlow; base: string; archived: boolean; month: string; total: string; suppliers: Provider[] }
 export interface RecentEntry { id: string; flow: CategoryFlow; who: string | null; date: string; amount: string; currency: string; category: string | null; project: string | null; work: string | null }
 interface Spent { alert: string; waiting: string; paid: string }

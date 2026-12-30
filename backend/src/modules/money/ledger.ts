@@ -43,10 +43,13 @@ export function allocateWages(days: WorkedDay[], paidByWorker: Map<string, Prism
 }
 
 export async function wages(tx: Tx) {
-  const [days, payments] = await Promise.all([
+  const [attended, payments, bonuses] = await Promise.all([
     tx.attendance.findMany({ where: { cost: { gt: 0 } }, select: { employeeId: true, projectId: true, date: true, cost: true } }),
     tx.payment.findMany({ where: { employeeId: { not: null }, voidedAt: null }, select: { employeeId: true, amount: true } }),
+    tx.employeeBonus.findMany({ where: { voidedAt: null } }),
   ]);
+  // A prime is earned like a day of work, on no project.
+  const days = [...attended, ...bonuses.map((b) => ({ employeeId: b.employeeId, projectId: '', date: b.date, cost: b.amount }))];
   const paidByWorker = new Map<string, Prisma.Decimal>();
   for (const p of payments) paidByWorker.set(p.employeeId!, (paidByWorker.get(p.employeeId!) ?? zero).plus(p.amount));
   const earnedByWorker = new Map<string, Prisma.Decimal>();

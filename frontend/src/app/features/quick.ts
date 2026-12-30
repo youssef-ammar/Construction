@@ -10,6 +10,7 @@ import { Field, formOpener } from '../shared/form-dialog';
 import { UI } from '../shared/material';
 import { MoneyPipe } from '../shared/money.pipe';
 import { categoryForm, providerForm } from './categories';
+import { ouvrierForm } from './ouvriers';
 import { amount, methodField, normalised, req, today } from './money';
 
 interface Target { id: string; name: string; works: { id: string; name: string }[] }
@@ -81,7 +82,7 @@ export class QuickPage {
   }
 
   choices(): ExpenseCategoryTotal[] {
-    return (this.categories.data()?.items ?? []).filter((c) => c.flow === 'EXPENSE' && !c.archived);
+    return (this.categories.data()?.items ?? []).filter((c) => c.flow === 'EXPENSE' && !c.archived && (c.base !== 'LABOUR' || this.auth.can('employees.manage_salary')));
   }
 
   async pick(flow: CategoryFlow): Promise<void> {
@@ -94,7 +95,41 @@ export class QuickPage {
   }
 
   async expense(category: ExpenseCategoryTotal): Promise<void> {
-    await this.add(category);
+    if (category.base === 'LABOUR') await this.advance(category);
+    else await this.add(category);
+  }
+
+  /** Money given to a worker is an advance on his card. */
+  private async advance(category: ExpenseCategoryTotal): Promise<void> {
+    const saved = await this.form({
+      title: category.name,
+      fields: [
+        {
+          name: 'employeeId', label: 'ouvriers.one', type: 'select', value: '', validators: req, wide: true,
+          options: category.suppliers.map((p) => ({ value: p.id, label: p.name })),
+          add: {
+            label: 'ouvriers.add',
+            run: async () => {
+              let added: { value: string; label: string } | null = null;
+              await this.form(ouvrierForm(this.http, (w) => (added = { value: w.id, label: w.name })));
+              return added;
+            },
+          },
+        },
+        { name: 'amount', label: 'ouvriers.advance', validators: amount },
+        { name: 'date', label: 'common.date', type: 'date', value: today(), validators: req },
+        methodField(),
+        { name: 'note', label: 'common.note', type: 'textarea', wide: true },
+      ],
+      save: (v) => {
+        const { employeeId, ...rest } = normalised(v) as Record<string, unknown>;
+        return firstValueFrom(this.http.post(`/api/v1/payroll/${String(employeeId)}/payments`, rest));
+      },
+    });
+    if (saved) {
+      this.choosing.set(false);
+      await Promise.all([this.categories.load(), this.recent.load()]);
+    }
   }
 
   /** The short form: of an expense in a category, or of a revenue, which has none. */
