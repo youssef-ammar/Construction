@@ -235,7 +235,8 @@ describe('fixed charges of the company', () => {
 
 describe('categories the company adds itself', () => {
   // The other company's owner: earlier tests change the first owner's password.
-  const own = async () => (await rival.get('/expense-categories').expect(200)).body.items;
+  // Main d'œuvre is always listed; these tests are about the others.
+  const own = async () => (await rival.get('/expense-categories').expect(200)).body.items.filter((c: { base: string }) => c.base !== 'LABOUR');
   const spend = (body: object) => rival.post('/finance/expenses', { date: today, category: 'OTHER', ...body });
   let tips: string;
 
