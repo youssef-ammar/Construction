@@ -6,8 +6,8 @@ import { RouterLink } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { AuthService } from '../core/auth.service';
 import { LanguageService } from '../core/language.service';
-import { Overview, PendingItem, Summary, Urgent } from '../core/operations';
-import { DataTable, Column, Fetched } from '../shared/data';
+import { Overview, Summary, Urgent } from '../core/operations';
+import { Fetched } from '../shared/data';
 import { UI } from '../shared/material';
 import { MoneyPipe } from '../shared/money.pipe';
 
@@ -140,8 +140,7 @@ export class DashboardPage {
       ...(this.money.data()?.urgent ?? []).map((u) => this.moneyAlert(u)),
       ...over.map((p): Alert => ({ icon: 'trending_up', title: this.word('overview.overBudget', { name: p.name }), detail: '', amount: null, link: ['/projects', p.id, 'money'], late: true })),
       ...count(s?.projects.delayed, 'running_with_errors', 'delayed', ['/projects'], true),
-      ...count(s?.overdueTasks, 'alarm', 'tasks', ['/my-work'], true),
-      ...count(s?.pending, 'fact_check', 'approvals', ['/approvals'], false),
+      ...count(s?.overdueTasks, 'alarm', 'tasks', ['/projects'], true),
     ];
   });
 
@@ -184,42 +183,5 @@ export class DashboardPage {
 
   private word(key: string, values?: object): string {
     return this.translate.instant(key, values) as string;
-  }
-}
-
-@Component({
-  imports: [...UI, DataTable],
-  template: `
-    <app-page-header [heading]="'nav.approvals' | translate" />
-    <app-state [loading]="items.loading()" [error]="items.error()" (retry)="items.load()" />
-    @if (items.data(); as rows) { <mat-card appearance="outlined"><app-table [rows]="rows" [columns]="columns" /></mat-card> }`,
-})
-export class ApprovalsPage {
-  private readonly translate = inject(TranslateService);
-  readonly auth = inject(AuthService);
-  readonly items = new Fetched<PendingItem[]>(() => '/api/v1/approvals');
-  /** Each item opens the screen where its context is visible and the decision is made. */
-  readonly columns: Column<PendingItem>[] = [
-    { label: 'common.name', value: (r) => this.title(r), link: (r) => this.target(r) },
-    { label: 'report.kind', value: (r) => this.translate.instant(`approvalType.${r.type}`) as string },
-    { label: 'report.author', value: (r) => r.by },
-  ];
-
-  constructor() {
-    void this.items.load();
-  }
-
-  /** The API sends codes and dates; the wording belongs to the reader's language. */
-  private title(item: PendingItem): string {
-    if (item.type === 'leave') return item.title.replace(/^[A-Z]+/, (code) => this.translate.instant(`leaveType.${code}`) as string);
-    if (item.type === 'timesheet') return `${this.translate.instant('timesheet.week') as string} ${item.title}`;
-    return item.title;
-  }
-
-  private target(item: PendingItem): string[] {
-    if (item.type === 'leave' || item.type === 'timesheet') return ['/time'];
-    const project = ['/projects', item.projectId!];
-    if (item.type === 'daily_report') return [...project, 'reports', item.id];
-    return [...project, item.type === 'task' ? 'tasks' : 'plan'];
   }
 }

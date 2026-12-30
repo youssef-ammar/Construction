@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { permission, platformAdmin, signedIn } from './core/guards';
+import { permission, platformAdmin, signedIn, start } from './core/guards';
 
 const auth = () => import('./features/auth').then((m) => m.AuthPage);
 const admin = () => import('./features/admin');
@@ -15,10 +15,10 @@ export const routes: Routes = [
     canActivate: [signedIn],
     loadComponent: () => import('./features/shell').then((m) => m.Shell),
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
+      { path: '', pathMatch: 'full', canActivate: [start], children: [] },
       { path: 'dashboard', loadComponent: () => import('./features/dashboard').then((m) => m.DashboardPage) },
-      { path: 'approvals', loadComponent: () => import('./features/dashboard').then((m) => m.ApprovalsPage) },
-      { path: 'my-work', loadComponent: () => import('./features/time').then((m) => m.MyWorkPage) },
+      { path: 'approvals', pathMatch: 'full', redirectTo: '' },
+      { path: 'my-work', pathMatch: 'full', redirectTo: '' },
       { path: 'time', loadComponent: () => import('./features/time').then((m) => m.TimePage) },
       { path: 'quick', canActivate: [permission('expenses.create')], loadComponent: () => import('./features/quick').then((m) => m.QuickPage) },
       { path: 'statistics', canActivate: [permission('payments.view')], loadComponent: () => import('./features/statistics').then((m) => m.StatisticsPage) },
