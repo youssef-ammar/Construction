@@ -12,5 +12,12 @@ export const signedIn: CanActivateFn = async (_route, state) => {
 export const permission = (code: string): CanActivateFn => () =>
   inject(AuthService).can(code) || inject(Router).createUrlTree(['/projects']);
 
+/** The app opens where the day's entries are made: money for who records it, attendance for the others. */
+export const start: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  const first = auth.can('expenses.create') ? '/quick' : auth.me()?.permissions.any.includes('attendance.create') ? '/pointage' : '/dashboard';
+  return inject(Router).createUrlTree([first]);
+};
+
 export const platformAdmin: CanActivateFn = () =>
   inject(AuthService).me()?.isPlatformAdmin || inject(Router).createUrlTree(['/projects']);

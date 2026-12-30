@@ -17,6 +17,8 @@ async function signIn(page: Page, email: string) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
+  // The app opens on quick entry; these journeys start from the dashboard.
+  await page.getByRole('link', { name: 'Dashboard', exact: true }).first().click();
   await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible();
 }
 const nav = (page: Page, name: string) => page.getByRole('navigation').getByRole('link', { name, exact: true }).first().click();

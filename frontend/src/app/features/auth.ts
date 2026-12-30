@@ -115,7 +115,7 @@ export class AuthPage {
         await this.auth.login(email, password);
         const next = this.route.snapshot.queryParamMap.get('next');
         // Only same-app paths, so a crafted link cannot send the user elsewhere.
-        await this.router.navigateByUrl(next?.startsWith('/') && !next.startsWith('//') ? next : '/dashboard');
+        await this.router.navigateByUrl(next?.startsWith('/') && !next.startsWith('//') ? next : '/');
       } else if (this.mode === 'forgot') {
         await firstValueFrom(this.http.post('/api/v1/auth/forgot-password', { email }, anonymous()));
         this.done.set('auth.linkSent');
