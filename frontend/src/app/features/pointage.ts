@@ -19,13 +19,14 @@ import { decimal } from './money';
     </app-page-header>
     <app-state [loading]="data.loading() && !data.data()" [error]="data.error()" (retry)="load()" />
     @if (data.data(); as d) {
-      <div class="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div class="mb-4 grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
         <app-date label="common.date" [clearable]="false" [value]="d.date" (valueChange)="choose($event, d.projectId)" />
-        <label class="grid">{{ 'common.project' | translate }}
-          <select class="rounded border p-3" (change)="choose(d.date, $any($event.target).value)">
-            @for (p of d.projects; track p.id) { <option [value]="p.id" [selected]="p.id === d.projectId">{{ p.name }}</option> }
-          </select>
-        </label>
+        <mat-form-field>
+          <mat-label>{{ 'common.project' | translate }}</mat-label>
+          <mat-select [value]="d.projectId" (selectionChange)="choose(d.date, $event.value)">
+            @for (p of d.projects; track p.id) { <mat-option [value]="p.id">{{ p.name }}</mat-option> }
+          </mat-select>
+        </mat-form-field>
       </div>
       <h2 class="section">{{ 'pointage.present' | translate }} ({{ present(d).length }})</h2>
       <mat-card appearance="outlined">
@@ -40,18 +41,21 @@ import { decimal } from './money';
                 <button type="button" [class.on]="value(r).days === c.days" [attr.aria-pressed]="value(r).days === c.days" [disabled]="r.elsewhere + c.days > 1" (click)="set(r, { days: c.days })">{{ c.label | translate }}</button>
               }
             </div>
-            <label class="mt-2 flex items-center justify-between gap-2 text-sm">{{ 'pointage.overtime' | translate }}
-              <input class="w-32 rounded border p-2 text-end" inputmode="decimal" [value]="value(r).overtimeAmount" (input)="set(r, { overtimeAmount: $any($event.target).value })" />
-            </label>
+            <mat-form-field class="mt-3 w-full">
+              <mat-label>{{ 'pointage.overtime' | translate }}</mat-label>
+              <input matInput inputmode="decimal" [value]="value(r).overtimeAmount" (input)="set(r, { overtimeAmount: $any($event.target).value })" />
+            </mat-form-field>
           </div>
         } @empty { <p class="muted px-4 py-3">{{ 'pointage.nobody' | translate }}</p> }
       </mat-card>
       <button mat-flat-button type="button" class="mt-4 w-full" [disabled]="busy() || !changed()" (click)="save(d)">{{ 'common.save' | translate }}</button>
 
       <h2 class="section mt-4">{{ 'pointage.pick' | translate }}</h2>
-      <label class="mb-2 block"><span class="sr-only">{{ 'common.search' | translate }}</span>
-        <input class="w-full rounded border p-3" type="search" [placeholder]="'common.search' | translate" [value]="search()" (input)="search.set($any($event.target).value)" />
-      </label>
+      <mat-form-field class="mb-3 w-full">
+        <mat-icon matPrefix aria-hidden="true">search</mat-icon>
+        <mat-label>{{ 'common.search' | translate }}</mat-label>
+        <input matInput type="search" [value]="search()" (input)="search.set($any($event.target).value)" />
+      </mat-form-field>
       <mat-card appearance="outlined">
         @for (r of others(d); track r.employeeId) {
           <button type="button" class="flex w-full cursor-pointer items-center justify-between gap-2 px-4 py-3 text-start disabled:cursor-default disabled:opacity-60" [disabled]="r.elsewhere >= 1" (click)="add(r)">

@@ -1,3 +1,4 @@
+import { MatSliderModule } from '@angular/material/slider';
 import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -52,7 +53,7 @@ function taskEditor() {
 interface DialogData { projectId: string; taskId: string; all: Task[] }
 
 @Component({
-  imports: [...UI, DatePipe],
+  imports: [MatSliderModule, ...UI, DatePipe],
   template: `
     @if (task.data(); as t) {
       <h2 mat-dialog-title>{{ t.title }}</h2>
@@ -78,7 +79,9 @@ interface DialogData { projectId: string; taskId: string; all: Task[] }
           <div><dt>{{ 'tasks.progress' | translate }}</dt>
             <dd class="flex items-center gap-2">
               @if (can('tasks.update')) {
-                <input type="range" min="0" max="100" step="5" [value]="t.progress" (change)="setState({ progress: +$any($event.target).value })" [attr.aria-label]="'tasks.progress' | translate" />
+                <mat-slider class="min-w-40 flex-1" min="0" max="100" step="5" discrete>
+                  <input matSliderThumb [value]="t.progress" (change)="setState({ progress: +$any($event.target).value })" [attr.aria-label]="'tasks.progress' | translate" />
+                </mat-slider>
               }
               {{ t.progress }}%
             </dd></div>

@@ -28,8 +28,6 @@
 .matrix tbody tr:hover { background: var(--ui-hover); }
 .matrix th[scope='row'] { text-align: start; white-space: nowrap; padding-inline: 10px; font-weight: 550; }
 
-.control, select.control { font: inherit; color: inherit; background: var(--ui-surface); border: 1px solid var(--ui-border-strong); border-radius: 8px; height: 36px; box-sizing: border-box; padding: 0 10px; }
-.control:disabled { opacity: 0.55; }
 
 details.entry > summary { cursor: pointer; }
 details.entry[open] { background: var(--ui-surface-2); }
