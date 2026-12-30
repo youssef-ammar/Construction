@@ -128,7 +128,6 @@ export class Shell {
     return [
       { path: '/projects', group: 'nav.groupSetup', label: 'nav.projects', icon: 'apartment', show: true },
       { path: '/categories', group: 'nav.groupSetup', label: 'nav.categories', icon: 'category', show: this.auth.can('expenses.view') },
-      { path: '/ouvriers', group: 'nav.groupSetup', label: 'nav.ouvriers', icon: 'engineering', show: this.auth.can('employees.manage_salary') },
       { path: '/quick', group: 'nav.groupDaily', label: 'nav.quick', icon: 'add_circle', show: this.auth.can('expenses.create') },
       { path: '/pointage', group: 'nav.groupDaily', label: 'nav.pointage', icon: 'how_to_reg', show: !!me?.permissions.any.includes('attendance.create') },
       { path: '/dashboard', group: 'nav.groupWork', label: 'nav.dashboard', icon: 'dashboard', show: true },

@@ -4,7 +4,7 @@ import { Component, OnInit, inject, input, signal } from '@angular/core';
 import { Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { Fiche, Ouvriers } from '../core/operations';
+import { Fiche } from '../core/operations';
 import { Fetched } from '../shared/data';
 import { FormSpec, formOpener } from '../shared/form-dialog';
 import { UI } from '../shared/material';
@@ -26,38 +26,6 @@ export function ouvrierForm(http: HttpClient, done: (saved: { id: string; name: 
   };
 }
 
-@Component({
-  imports: [...UI, RouterLink, MoneyPipe],
-  template: `
-    <app-page-header [heading]="'nav.ouvriers' | translate" [subtitle]="'ouvriers.hint' | translate">
-      <button mat-flat-button type="button" (click)="add()"><mat-icon>person_add</mat-icon>{{ 'ouvriers.add' | translate }}</button>
-    </app-page-header>
-    <app-state [loading]="list.loading() && !list.data()" [error]="list.error()" (retry)="list.load()" />
-    @if (list.data(); as d) {
-      <mat-card appearance="outlined">
-        @for (w of d.items; track w.id) {
-          <a class="flex items-center justify-between gap-3 px-4 py-3" [routerLink]="['/ouvriers', w.id]">
-            <span class="min-w-0"><b>{{ w.name }}</b><span class="muted block text-xs">{{ w.position }} · {{ w.dailyRate | money: d.currency }} / {{ 'ouvriers.day' | translate }}</span></span>
-            <span class="text-end"><span class="muted block text-xs">{{ 'ouvriers.rest' | translate }}</span><b>{{ w.owed | money: d.currency }}</b></span>
-          </a>
-        } @empty { <app-empty icon="engineering" /> }
-      </mat-card>
-    }`,
-})
-export class OuvriersPage {
-  private readonly http = inject(HttpClient);
-  private readonly form = formOpener();
-  readonly list = new Fetched<Ouvriers>(() => '/api/v1/ouvriers');
-
-  constructor() {
-    void this.list.load();
-  }
-
-  async add(): Promise<void> {
-    if (await this.form(ouvrierForm(this.http))) await this.list.load();
-  }
-}
-
 /** The yellow card: one month, a line per day, what was worked and what was advanced. */
 @Component({
   imports: [DateField, ...UI, RouterLink, MoneyPipe],
@@ -65,7 +33,7 @@ export class OuvriersPage {
     <app-state [loading]="data.loading() && !data.data()" [error]="data.error()" (retry)="data.load()" />
     @if (data.data(); as f) {
       <app-page-header [heading]="f.name" [eyebrow]="f.position ?? undefined" [subtitle]="(f.dailyRate | money: f.currency) + ' / ' + ('ouvriers.day' | translate)">
-        <a mat-button routerLink="/ouvriers"><mat-icon class="flip">arrow_back</mat-icon>{{ 'nav.ouvriers' | translate }}</a>
+        <a mat-button routerLink="/categories"><mat-icon class="flip">arrow_back</mat-icon>{{ 'nav.categories' | translate }}</a>
         <a mat-button [routerLink]="['/payroll', f.id]">{{ 'ouvriers.history' | translate }}</a>
       </app-page-header>
       <div class="mb-3 flex flex-wrap items-center gap-2">
