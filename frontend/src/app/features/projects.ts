@@ -2,12 +2,11 @@ import { HttpClient } from '@angular/common/http';
 import { Component, inject, input, signal, OnInit } from '@angular/core';
 import { Validators } from '@angular/forms';
 import { MatTabsModule } from '@angular/material/tabs';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { WorksView } from './works';
 import { MoneyView } from './money';
 import { PlanView } from './plan';
 import { ReportsView } from './reports';
-import { AssignedView, AttendanceView } from './site-team';
 import { TasksView } from './tasks';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../core/auth.service';
@@ -138,7 +137,7 @@ export class ProjectsPage {
 }
 
 @Component({
-  imports: [...UI, MoneyPipe, RouterLink, RouterLinkActive, MatTabsModule, MoneyView, WorksView, PlanView, TasksView, ReportsView, AssignedView, AttendanceView, ProjectArt],
+  imports: [...UI, MoneyPipe, RouterLink, RouterLinkActive, MatTabsModule, MoneyView, WorksView, PlanView, TasksView, ReportsView, ProjectArt],
   template: `
     @if (project(); as p) {
       <header class="cover">
@@ -155,6 +154,9 @@ export class ProjectsPage {
             </div>
           </div>
           <div class="flex flex-wrap gap-2">
+            @if (auth.can('projects.assign', p.id)) {
+              <button mat-stroked-button type="button" [attr.aria-expanded]="access()" (click)="access.set(!access())"><mat-icon>group</mat-icon>{{ 'projects.access' | translate }}</button>
+            }
             @if (auth.can('projects.update', p.id) && !p.archived) {
               <button mat-stroked-button type="button" (click)="edit(p)"><mat-icon>edit</mat-icon>{{ 'common.edit' | translate }}</button>
             }
@@ -164,21 +166,8 @@ export class ProjectsPage {
           </div>
         </div>
       </header>
-      <nav mat-tab-nav-bar [tabPanel]="panel" class="mb-5">
-        @for (t of tabs(p.id); track t) {
-          <a mat-tab-link [routerLink]="['/projects', p.id, t]" routerLinkActive #rla="routerLinkActive" [active]="rla.isActive">{{ 'projects.' + t | translate }}</a>
-        }
-      </nav>
-      <mat-tab-nav-panel #panel>
-        @switch (tab()) {
-          @case ('works') { <app-works [projectId]="p.id" /> }
-          @case ('money') { <app-money [projectId]="p.id" /> }
-          @case ('plan') { <app-plan [projectId]="p.id" [currency]="p.currency" /> }
-          @case ('tasks') { <app-tasks [projectId]="p.id" /> }
-          @case ('reports') { <app-reports [projectId]="p.id" /> }
-          @case ('attendance') { <app-attendance [projectId]="p.id" /> }
-          @case ('team') {
-          <mat-card appearance="outlined" class="p-5">
+      @if (access()) {
+          <mat-card appearance="outlined" class="mb-5 p-5">
             @if (auth.can('projects.assign', p.id)) {
               <div class="mb-2 flex justify-end"><button mat-flat-button type="button" (click)="addMember(p)"><mat-icon>person_add</mat-icon>{{ 'projects.addMember' | translate }}</button></div>
             }
@@ -192,8 +181,19 @@ export class ProjectsPage {
               </div>
             } @empty { <app-empty icon="group" /> }
           </mat-card>
-            @if (auth.can('employees.view', p.id)) { <app-assigned [projectId]="p.id" /> }
-          }
+      }
+      <nav mat-tab-nav-bar [tabPanel]="panel" class="mb-5">
+        @for (t of tabs(p.id); track t) {
+          <a mat-tab-link [routerLink]="['/projects', p.id, t]" routerLinkActive #rla="routerLinkActive" [active]="rla.isActive">{{ 'projects.' + t | translate }}</a>
+        }
+      </nav>
+      <mat-tab-nav-panel #panel>
+        @switch (tab()) {
+          @case ('works') { <app-works [projectId]="p.id" /> }
+          @case ('money') { <app-money [projectId]="p.id" /> }
+          @case ('plan') { <app-plan [projectId]="p.id" [currency]="p.currency" /> }
+          @case ('tasks') { <app-tasks [projectId]="p.id" /> }
+          @case ('reports') { <app-reports [projectId]="p.id" /> }
           @default {
           <mat-card appearance="outlined" class="p-6">
             <dl class="details">
@@ -227,11 +227,18 @@ export class ProjectPage implements OnInit {
   private readonly notify = inject(NotifyService);
   private readonly form = formOpener();
   private readonly confirm = confirmer();
+  readonly access = signal(false);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
   readonly project = signal<Project | null>(null);
   readonly members = signal<Member[]>([]);
   readonly error = signal<unknown>(null);
 
   ngOnInit(): void {
+    // A project opens on its works.
+    if (!this.route.snapshot.paramMap.get('tab') && this.auth.can('projects.view_financials', this.id())) {
+      void this.router.navigate(['/projects', this.id(), 'works'], { replaceUrl: true });
+    }
     void this.load();
   }
 
@@ -288,8 +295,7 @@ export class ProjectPage implements OnInit {
   tabs(id: string): string[] {
     const can = (permission: string) => this.auth.can(permission, id);
     return [
-      'overview', ...(can('projects.view_financials') ? ['works'] : []), ...(can('projects.view_financials') && can('expenses.view') ? ['money'] : []), 'plan', ...(can('tasks.view') ? ['tasks'] : []), ...(can('daily_reports.view') ? ['reports'] : []),
-      'team', ...(can('attendance.view') ? ['attendance'] : []),
+      ...(can('projects.view_financials') ? ['works'] : []), 'overview', ...(can('projects.view_financials') && can('expenses.view') ? ['money'] : []), 'plan', ...(can('tasks.view') ? ['tasks'] : []), ...(can('daily_reports.view') ? ['reports'] : []),
     ];
   }
 
