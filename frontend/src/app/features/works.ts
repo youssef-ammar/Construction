@@ -159,6 +159,7 @@ export class WorksView implements OnInit {
         { name: 'amount', label: 'money.amount', value: w.outstanding, validators: amount },
         { name: 'date', label: 'common.date', type: 'date', value: today(), validators: req },
         methodField(),
+        { name: 'dueDate', label: 'quick.traiteDue', type: 'date', showIf: (v) => v['method'] === 'TRAITE' },
         { name: 'reference', label: 'money.reference' },
         { name: 'note', label: 'common.note', type: 'textarea', wide: true },
       ],

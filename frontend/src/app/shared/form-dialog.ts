@@ -16,6 +16,10 @@ export interface Field {
   /** For a select: a button that creates a missing option, which is then chosen. */
   add?: { label: string; run: () => Promise<{ value: string; label: string } | null> };
   wide?: boolean;
+  /** Shown only while this says so, given what is in the form. */
+  showIf?: (value: Record<string, string | string[]>) => boolean;
+  /** Options that follow another field, in place of `options`. */
+  optionsFor?: (value: Record<string, string | string[]>) => NonNullable<Field['options']>;
 }
 
 export interface FormSpec {
@@ -33,6 +37,7 @@ export interface FormSpec {
       <mat-dialog-content>
         <div class="form-grid">
           @for (f of spec.fields; track f.name) {
+            @if (!f.showIf || f.showIf(form.getRawValue())) {
             <mat-form-field [class.col-span-full]="f.wide">
               <mat-label>{{ f.label | translate }}</mat-label>
               @if (f.add; as add) {
@@ -54,6 +59,7 @@ export interface FormSpec {
               }
               <mat-error>{{ (form.controls[f.name]?.hasError('required') ? 'common.required' : 'common.invalid') | translate }}</mat-error>
             </mat-form-field>
+            }
           }
         </div>
         @if (error()) { <p class="error-text" role="alert">{{ error() }}</p> }
@@ -83,7 +89,7 @@ export class FormDialog {
   private readonly created = signal<Record<string, { value: string; label: string; labelKey?: string }[]>>({});
 
   options(f: Field): NonNullable<Field['options']> {
-    return [...(f.options ?? []), ...(this.created()[f.name] ?? [])];
+    return [...(f.optionsFor?.(this.form.getRawValue()) ?? f.options ?? []), ...(this.created()[f.name] ?? [])];
   }
 
   async create(f: Field, event: Event): Promise<void> {

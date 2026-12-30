@@ -428,6 +428,7 @@ export class MoneyView implements OnInit {
         { name: 'date', label: 'common.date', type: 'date', value: today(), validators: req },
         ...extra,
         methodField(),
+        { name: 'dueDate', label: 'quick.traiteDue', type: 'date', showIf: (v) => v['method'] === 'TRAITE' },
         { name: 'reference', label: 'money.reference' },
         { name: 'note', label: 'common.note', type: 'textarea', wide: true },
       ],
