@@ -32,20 +32,19 @@ export function providerForm(http: HttpClient, categoryId: string, done: (saved:
   };
 }
 
-/** Every category of money out and in, what it adds up to, and who provides for it. */
+/** Every category of expense, what it adds up to, and who provides for it. */
 @Component({
   imports: [...UI, MoneyPipe],
   template: `
     <app-page-header [heading]="'categories.title' | translate" [subtitle]="'categories.hint' | translate" />
     <app-state [loading]="list.loading() && !list.data()" [error]="list.error()" (retry)="list.load()" />
     @if (list.data(); as d) {
-      @for (flow of flows; track flow) {
         <div class="mb-3 mt-6 flex flex-wrap items-center justify-between gap-2">
-          <h2 class="section m-0">{{ 'categories.' + flow | translate }}</h2>
-          @if (can('create')) { <button mat-flat-button type="button" (click)="edit(null, flow)"><mat-icon>add</mat-icon>{{ 'categories.add' | translate }}</button> }
+          <h2 class="section m-0">{{ 'categories.EXPENSE' | translate }}</h2>
+          @if (can('create')) { <button mat-flat-button type="button" (click)="edit(null)"><mat-icon>add</mat-icon>{{ 'categories.add' | translate }}</button> }
         </div>
         <div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          @for (c of of(d, flow); track c.id) {
+          @for (c of of(d); track c.id) {
             <mat-card appearance="outlined" class="p-4">
               <div class="flex items-start justify-between gap-2">
                 <div>
@@ -53,11 +52,10 @@ export function providerForm(http: HttpClient, categoryId: string, done: (saved:
                   <p class="muted m-0 text-sm">{{ 'categories.month' | translate }} {{ c.month | money: d.currency }} · {{ 'categories.total' | translate }} {{ c.total | money: d.currency }}</p>
                 </div>
                 <div class="flex">
-                  @if (can('update')) { <button mat-icon-button type="button" (click)="edit(c, flow)" [attr.aria-label]="'common.edit' | translate"><mat-icon>edit</mat-icon></button> }
+                  @if (can('update')) { <button mat-icon-button type="button" (click)="edit(c)" [attr.aria-label]="'common.edit' | translate"><mat-icon>edit</mat-icon></button> }
                   @if (can('delete')) { <button mat-icon-button type="button" (click)="remove(c)" [attr.aria-label]="'categories.remove' | translate"><mat-icon>delete</mat-icon></button> }
                 </div>
               </div>
-              @if (flow === 'EXPENSE') {
                 <div class="muted mt-3 text-sm">{{ 'categories.providers' | translate }}</div>
                 <ul class="m-0 list-none p-0">
                   @for (p of c.suppliers; track p.id) {
@@ -68,15 +66,12 @@ export function providerForm(http: HttpClient, categoryId: string, done: (saved:
                   }
                 </ul>
                 @if (can('create')) { <button mat-button type="button" (click)="addProvider(c)"><mat-icon>person_add</mat-icon>{{ 'categories.addProvider' | translate }}</button> }
-              }
             </mat-card>
           } @empty { <app-empty icon="category" /> }
         </div>
-      }
     }`,
 })
 export class CategoriesPage {
-  readonly flows: CategoryFlow[] = ['EXPENSE', 'REVENUE'];
   private readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly form = formOpener();
@@ -86,16 +81,16 @@ export class CategoriesPage {
     void this.list.load();
   }
 
-  of(d: ExpenseCategories, flow: CategoryFlow): ExpenseCategoryTotal[] {
-    return d.items.filter((c) => c.flow === flow && !c.archived);
+  of(d: ExpenseCategories): ExpenseCategoryTotal[] {
+    return d.items.filter((c) => c.flow === 'EXPENSE' && !c.archived);
   }
 
   can(action: string): boolean {
     return this.auth.can(`expenses.${action}`);
   }
 
-  async edit(category: ExpenseCategoryTotal | null, flow: CategoryFlow): Promise<void> {
-    await this.open(categoryForm(this.http, category, flow));
+  async edit(category: ExpenseCategoryTotal | null): Promise<void> {
+    await this.open(categoryForm(this.http, category));
   }
 
   async addProvider(category: ExpenseCategoryTotal): Promise<void> {

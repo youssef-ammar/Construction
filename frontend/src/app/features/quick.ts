@@ -12,27 +12,27 @@ import { MoneyPipe } from '../shared/money.pipe';
 import { categoryForm, providerForm } from './categories';
 import { amount, methodField, normalised, req, today } from './money';
 
-/** Two buttons: money out and money in. Then a category, then a short form. */
+/** Two buttons: money out, which asks for a category first, and money in, which goes straight to the form. */
 @Component({
   imports: [...UI, RouterLink, MoneyPipe],
   template: `
     <app-page-header [heading]="'quick.title' | translate" [subtitle]="'quick.hint' | translate" />
     <div class="grid grid-cols-2 gap-4">
       @for (b of buttons(); track b.flow) {
-        <button type="button" class="tile cursor-pointer items-center py-8 text-center" [attr.aria-pressed]="flow() === b.flow" (click)="pick(b.flow)">
+        <button type="button" class="tile cursor-pointer items-center py-8 text-center" [attr.aria-expanded]="b.flow === 'EXPENSE' ? choosing() : null" (click)="pick(b.flow)">
           <span class="text-5xl font-bold leading-none" aria-hidden="true" [style.color]="b.flow === 'EXPENSE' ? 'var(--ui-bad)' : 'var(--ui-ok)'">{{ b.sign }}</span>
           <b>{{ b.label | translate }}</b>
         </button>
       }
     </div>
 
-    @if (flow(); as f) {
+    @if (choosing()) {
       <h2 class="section mt-4">{{ 'quick.choose' | translate }}</h2>
       <app-state [loading]="categories.loading() && !categories.data()" [error]="categories.error()" (retry)="categories.load()" />
       @if (categories.data()) {
         <div class="chips">
-          @for (c of choices(); track c.id) { <button type="button" (click)="add(c)">{{ c.name }}</button> }
-          <button type="button" (click)="newCategory(f)">+ {{ 'categories.add' | translate }}</button>
+          @for (c of choices(); track c.id) { <button type="button" (click)="expense(c)">{{ c.name }}</button> }
+          <button type="button" (click)="newCategory()">+ {{ 'categories.add' | translate }}</button>
         </div>
       }
     }
@@ -61,7 +61,7 @@ export class QuickPage {
   private readonly http = inject(HttpClient);
   private readonly form = formOpener();
   private readonly notify = inject(NotifyService);
-  readonly flow = signal<CategoryFlow | null>(null);
+  readonly choosing = signal(false);
   readonly categories = new Fetched<ExpenseCategories>(() => '/api/v1/expense-categories');
   readonly recent = new Fetched<{ items: RecentEntry[] }>(() => '/api/v1/finance/recent');
 
@@ -78,18 +78,24 @@ export class QuickPage {
   }
 
   choices(): ExpenseCategoryTotal[] {
-    return (this.categories.data()?.items ?? []).filter((c) => c.flow === this.flow() && !c.archived);
+    return (this.categories.data()?.items ?? []).filter((c) => c.flow === 'EXPENSE' && !c.archived);
   }
 
-  pick(flow: CategoryFlow): void {
-    this.flow.set(flow);
+  async pick(flow: CategoryFlow): Promise<void> {
+    this.choosing.set(flow === 'EXPENSE');
+    if (flow === 'REVENUE') await this.add(null);
   }
 
-  async newCategory(flow: CategoryFlow): Promise<void> {
-    if (await this.form(categoryForm(this.http, null, flow))) await this.categories.load();
+  async newCategory(): Promise<void> {
+    if (await this.form(categoryForm(this.http, null))) await this.categories.load();
   }
 
-  async add(category: ExpenseCategoryTotal): Promise<void> {
+  async expense(category: ExpenseCategoryTotal): Promise<void> {
+    await this.add(category);
+  }
+
+  /** The short form: of an expense in a category, or of a revenue, which has none. */
+  private async add(category: ExpenseCategoryTotal | null): Promise<void> {
     let projects: { id: string; name: string }[] = [];
     try {
       if (this.auth.me()?.permissions.any.includes('projects.view')) {
@@ -99,8 +105,7 @@ export class QuickPage {
       this.notify.error(error);
       return;
     }
-    const out = category.flow === 'EXPENSE';
-    const provider: Field = {
+    const provider = (category: ExpenseCategoryTotal): Field => ({
       name: 'supplierId', label: 'categories.provider', type: 'select', value: '', wide: true,
       options: [{ value: '', labelKey: 'common.none' }, ...category.suppliers.map((p) => ({ value: p.id, label: p.name }))],
       add: {
@@ -111,14 +116,14 @@ export class QuickPage {
           return added;
         },
       },
-    };
+    });
     const saved = await this.form({
-      title: category.name,
+      title: category?.name ?? 'quick.revenue',
       fields: [
         { name: 'amount', label: 'money.amount', validators: amount },
         { name: 'date', label: 'common.date', type: 'date', value: today(), validators: req },
-        ...(out ? [provider] : [{ name: 'party', label: 'quick.from', wide: true }]),
-        ...(out ? [{ name: 'paidNow', label: 'money.paidNow', type: 'select' as const, value: 'FULL', options: [{ value: 'FULL', labelKey: 'money.paidFull' }, { value: 'NONE', labelKey: 'money.paidNone' }] }] : []),
+        ...(category ? [provider(category)] : [{ name: 'party', label: 'quick.from', wide: true }]),
+        ...(category ? [{ name: 'paidNow', label: 'money.paidNow', type: 'select' as const, value: 'FULL', options: [{ value: 'FULL', labelKey: 'money.paidFull' }, { value: 'NONE', labelKey: 'money.paidNone' }] }] : []),
         methodField(),
         ...(projects.length ? [{ name: 'projectId', label: 'common.project', type: 'select' as const, value: '', options: [{ value: '', labelKey: 'common.none' }, ...projects.map((p) => ({ value: p.id, label: p.name }))] }] : []),
         { name: 'note', label: 'common.note', type: 'textarea', wide: true },
@@ -126,13 +131,13 @@ export class QuickPage {
       save: (v) => {
         const { projectId, paidNow, ...rest } = normalised(v) as Record<string, unknown>;
         const url = projectId ? `/api/v1/projects/${String(projectId)}` : '/api/v1/finance';
-        return firstValueFrom(out
+        return firstValueFrom(category
           ? this.http.post(`${url}/expenses`, { ...rest, category: category.base, customCategoryId: category.id, paidAmount: paidNow === 'FULL' ? rest['amount'] : undefined })
-          : this.http.post(`${url}/payments`, { ...rest, customCategoryId: category.id }));
+          : this.http.post(`${url}/payments`, rest));
       },
     });
     if (saved) {
-      this.flow.set(null);
+      this.choosing.set(false);
       await Promise.all([this.categories.load(), this.recent.load()]);
     }
   }
