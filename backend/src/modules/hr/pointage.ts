@@ -144,7 +144,7 @@ export class PointageService {
     });
   }
 
-  /** Every worker, wherever they were before, with what is already pointed for that day. */
+  /** Nobody belongs to a project: every worker is offered, with what is already pointed for that day. */
   sheet(actor: Actor, date?: string, projectId?: string) {
     return this.db.tenant(actor.companyId, async (tx) => {
       const day = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : await companyToday(tx, actor.companyId);
@@ -154,7 +154,7 @@ export class PointageService {
       const project = projects.find((p) => p.id === projectId)?.id ?? projects[0]!.id;
       const [workers, records] = await Promise.all([
         tx.employee.findMany({ where: { status: { not: 'TERMINATED' } }, orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }] }),
-        tx.attendance.findMany({ where: { date: fromDay(day) } }),
+        tx.attendance.findMany({ where: { date: fromDay(day) }, include: { project: { select: { name: true } } } }),
       ]);
       return {
         date: day, projectId: project, projects,
@@ -167,6 +167,7 @@ export class PointageService {
             days: here ? days(here.hours.minus(here.overtimeHours)) : 0,
             overtimeAmount: here?.overtimeAmount.gt(0) ? money(here.overtimeAmount) : '',
             elsewhere: days(sum(own.filter((r) => r.projectId !== project).map((r) => r.hours.minus(r.overtimeHours)))),
+            elsewhereProjects: own.filter((r) => r.projectId !== project && r.hours.gt(0)).map((r) => r.project.name).join(', '),
           };
         }),
       };
@@ -193,8 +194,6 @@ export class PointageService {
         }
         const elsewhere = sum(records.filter((r) => r.projectId !== projectId).map((r) => r.hours.minus(r.overtimeHours)));
         if (elsewhere.plus(entry.days * STANDARD_DAY_HOURS).gt(STANDARD_DAY_HOURS)) throw badRequest('DAY_FULL', `${fullName(worker)} is already pointed for more than that day`);
-        // Pointing someone on a project is what puts them on it.
-        await tx.projectAssignment.createMany({ data: [{ companyId: actor.companyId, projectId, employeeId: worker.id }], skipDuplicates: true });
         const data = { status: 'PRESENT' as const, hours: entry.days * STANDARD_DAY_HOURS, overtimeHours: 0, overtimeAmount: entry.overtimeAmount || '0', recordedById: actor.id };
         const saved = await tx.attendance.upsert({
           where: { employeeId_date_projectId: { employeeId: worker.id, date, projectId } },

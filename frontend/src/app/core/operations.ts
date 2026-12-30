@@ -193,7 +193,7 @@ export interface Fiche {
   balance: string; unpricedDays: number;
   bonuses: { id: string; date: string; amount: string; note: string | null }[];
 }
-export interface PointageRow { employeeId: string; name: string; position: string | null; days: number; overtimeAmount: string; elsewhere: number }
+export interface PointageRow { employeeId: string; name: string; position: string | null; days: number; overtimeAmount: string; elsewhere: number; elsewhereProjects: string }
 export interface Pointage { date: string; projectId: string; projects: { id: string; name: string }[]; rows: PointageRow[] }
 export interface ExpenseCategoryTotal { id: string; name: string; flow: CategoryFlow; base: string; archived: boolean; month: string; total: string; suppliers: Provider[] }
 export interface RecentEntry { id: string; flow: CategoryFlow; who: string | null; date: string; amount: string; currency: string; category: string | null; project: string | null; work: string | null }
