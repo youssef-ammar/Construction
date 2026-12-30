@@ -1083,7 +1083,9 @@ model MoneyDue {
   party       String
   number      String?
   amount      Decimal      @db.Decimal(18, 3)
-  dueDate     DateTime     @map("due_date") @db.Date
+  /// Empty for an amount owed with no date yet.
+  dueDate     DateTime?    @map("due_date") @db.Date
+  bank        String?
   note        String?
   settledOn   DateTime?    @map("settled_on") @db.Date
   settledAt   DateTime?    @map("settled_at") @db.Timestamptz(3)

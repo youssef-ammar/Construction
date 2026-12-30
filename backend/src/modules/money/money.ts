@@ -227,7 +227,7 @@ export class MoneyService {
         tx.payment.findMany({ where: { ...ours, direction: 'IN' } }),
         tx.clientInvoice.findMany({ where: ours, include: { payments: true } }),
         tx.workItem.findMany({ where: { voidedAt: null }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] }),
-        tx.moneyDue.findMany({ where: { direction: 'PAY', kind: 'TRAITE', voidedAt: null, settledOn: null }, orderBy: { dueDate: 'asc' } }),
+        tx.moneyDue.findMany({ where: { direction: 'PAY', kind: 'TRAITE', voidedAt: null, settledOn: null, dueDate: { not: null } }, orderBy: { dueDate: 'asc' } }),
         worksByProject(tx),
         wages(tx),
       ]);

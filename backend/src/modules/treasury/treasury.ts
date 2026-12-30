@@ -1,8 +1,8 @@
-import { Body, Controller, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { MoneyDue, Prisma } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsDateString, IsIn, IsInt, IsNotEmpty, IsString, IsUUID, Matches, Max, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsIn, IsInt, IsNotEmpty, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { RequirePermission } from '../../access/decorators';
 import { audit } from '../../common/audit';
 import { Database, Tx } from '../../common/database/database';
@@ -24,7 +24,9 @@ export class DueDto {
   @IsString() @IsNotEmpty() @MaxLength(200) party: string;
   @Optional() @IsString() @MaxLength(100) number?: string;
   @Matches(AMOUNT) amount: string;
-  @IsDateString() dueDate: string;
+  /** Left out for an amount owed with no date yet. */
+  @ValidateIf((_, v) => !!v) @IsDateString() dueDate?: string;
+  @Optional() @IsString() @MaxLength(100) bank?: string;
   @Optional() @IsString() @MaxLength(500) note?: string;
   /** The same amount again each following month: a series of traites, or rent. */
   @Optional() @Type(() => Number) @IsInt() @Min(1) @Max(36) months?: number;
@@ -32,6 +34,13 @@ export class DueDto {
   @Optional() @IsUUID() expenseId?: string;
   /** The client invoice it settles. */
   @Optional() @IsUUID() invoiceId?: string;
+}
+/** A correction of an entry still to be paid or received. */
+export class DueChangeDto {
+  @IsString() @IsNotEmpty() @MaxLength(200) party: string;
+  @Matches(AMOUNT) amount: string;
+  @ValidateIf((_, v) => !!v) @IsDateString() dueDate?: string;
+  @Optional() @IsString() @MaxLength(100) bank?: string;
 }
 export class SettleDto { @IsDateString() date: string; }
 export class BalanceDto { @Matches(/^-?\d{1,15}(\.\d{1,3})?$/) amount: string; }
@@ -42,7 +51,7 @@ const zero = new Prisma.Decimal(0);
 const signed = (d: { direction: string; amount: Prisma.Decimal }) => (d.direction === 'PAY' ? d.amount.negated() : d.amount);
 const present = (d: MoneyDue) => ({
   id: d.id, direction: d.direction, kind: d.kind, party: d.party, number: d.number, note: d.note,
-  amount: money(d.amount), dueDate: toDay(d.dueDate)!, settledOn: toDay(d.settledOn),
+  amount: money(d.amount), dueDate: toDay(d.dueDate), bank: d.bank, linked: !!(d.expenseId || d.invoiceId), settledOn: toDay(d.settledOn),
 });
 
 @Injectable()
@@ -57,7 +66,7 @@ export class TreasuryService {
       const until = addDays(today, days);
       const { currency } = await tx.company.findUniqueOrThrow({ where: { id: actor.companyId } });
       const balance = await tx.cashBalance.findFirst({ orderBy: { createdAt: 'desc' } });
-      const dues = await tx.moneyDue.findMany({ where: { voidedAt: null }, orderBy: [{ dueDate: 'asc' }, { createdAt: 'asc' }] });
+      const dues = await tx.moneyDue.findMany({ where: { voidedAt: null }, orderBy: [{ dueDate: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }] });
 
       // Every payment recorded since the figure was typed changes it, so it need not be typed again.
       let available = balance?.amount ?? zero;
@@ -78,7 +87,8 @@ export class TreasuryService {
         }
       }
 
-      const open = dues.filter((d) => !d.settledOn);
+      // What has no date cannot be placed on a day; it only shows in the list of traites.
+      const open = dues.filter((d) => !d.settledOn && d.dueDate);
       const events = [
         ...[...payouts].map(([date, w]) => ({
           date, type: 'WAGES' as const, direction: 'PAY' as const, value: w.amount.negated(),
@@ -112,6 +122,7 @@ export class TreasuryService {
         after: money(running),
         shortfall: shortFrom ? { date: shortFrom, amount: money(lowest.negated()) } : null,
         events: lines,
+        register: dues.filter((d) => d.direction === 'PAY').map(present),
         later: open.filter((d) => toDay(d.dueDate)! > until).map(present),
         done: dues.filter((d) => d.settledOn).sort((a, b) => b.settledAt!.getTime() - a.settledAt!.getTime()).slice(0, 20).map(present),
       };
@@ -120,7 +131,8 @@ export class TreasuryService {
 
   create(actor: Actor, { months = 1, ...dto }: DueDto, client: Client) {
     return this.db.tenant(actor.companyId, async (tx) => {
-      const first = dto.dueDate.slice(0, 10);
+      const first = dto.dueDate?.slice(0, 10);
+      if (!first && months !== 1) throw badRequest('INVALID_DATES', 'A repeated amount needs a date');
       if (dto.expenseId || dto.invoiceId) {
         if (dto.expenseId && dto.invoiceId) throw badRequest('INVALID_REFERENCE', 'A cheque or traite settles one thing');
         if (dto.direction !== (dto.expenseId ? 'PAY' : 'RECEIVE') || months !== 1) throw badRequest('INVALID_REFERENCE', 'This does not match what it settles');
@@ -129,11 +141,25 @@ export class TreasuryService {
       await tx.moneyDue.createMany({
         data: Array.from({ length: months }, (_, i) => ({
           companyId: actor.companyId, createdById: actor.id, direction: dto.direction, kind: dto.kind, party: dto.party,
-          number: dto.number || null, note: dto.note || null, amount: dto.amount, dueDate: fromDay(addMonths(first, i)),
+          number: dto.number || null, note: dto.note || null, bank: dto.bank || null, amount: dto.amount, dueDate: first ? fromDay(addMonths(first, i)) : null,
           expenseId: dto.expenseId ?? null, invoiceId: dto.invoiceId ?? null,
         })),
       });
       await audit(tx, actor, client, { action: 'treasury.create', entityType: 'company', entityId: actor.companyId, after: { ...dto, months } });
+    });
+  }
+
+  change(actor: Actor, id: string, dto: DueChangeDto, client: Client) {
+    return this.db.tenant(actor.companyId, async (tx) => {
+      const due = await tx.moneyDue.findFirst({ where: { id, voidedAt: null, settledOn: null } });
+      if (!due) throw notFound();
+      const amount = new Prisma.Decimal(dto.amount);
+      if ((due.expenseId || due.invoiceId) && !amount.eq(due.amount)) await this.mustOwe(tx, due, amount);
+      await tx.moneyDue.update({
+        where: { id },
+        data: { party: dto.party, amount, dueDate: dto.dueDate ? fromDay(dto.dueDate) : null, bank: dto.bank || null },
+      });
+      await audit(tx, actor, client, { action: 'treasury.update', entityType: 'company', entityId: actor.companyId, after: { dueId: id, ...dto } });
     });
   }
 
@@ -204,6 +230,11 @@ export class TreasuryController {
 
   @RequirePermission('payments.create') @Post('dues') @HttpCode(204)
   async create(@CurrentActor() a: Actor, @Body() dto: DueDto, @ClientInfo() c: Client) { await this.treasury.create(a, dto, c); }
+
+  @RequirePermission('payments.create') @Patch('dues/:id') @HttpCode(204)
+  async change(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: DueChangeDto, @ClientInfo() c: Client) {
+    await this.treasury.change(a, id, dto, c);
+  }
 
   @RequirePermission('payments.create') @Post('dues/:id/settle') @HttpCode(204)
   async settle(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SettleDto, @ClientInfo() c: Client) {
