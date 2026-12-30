@@ -3,7 +3,7 @@ html { letter-spacing: 0; font-variant-numeric: tabular-nums; }
 a { color: var(--ui-link); text-decoration: none; }
 h1, h2, h3 { font-family: var(--ui-display); }
 a:hover { text-decoration: underline; }
-a:focus-visible, summary:focus-visible, .link:focus-visible, select:focus-visible, .num:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
+a:focus-visible, summary:focus-visible, .link:focus-visible, select:focus-visible { outline: 2px solid var(--ui-primary); outline-offset: 2px; }
 ::selection { background: var(--ui-primary-soft); }
 * { scrollbar-width: thin; scrollbar-color: var(--ui-border-strong) transparent; }
 

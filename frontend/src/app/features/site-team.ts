@@ -92,10 +92,14 @@ interface Draft { employeeId: string; name: string; self: boolean; status: strin
             }
           </div>
           @if (!r.status || r.status === 'PRESENT') {
-          <label class="muted text-xs font-medium">{{ 'attendance.hours' | translate }}
-            <input class="control num" type="number" min="0" max="24" step="0.5" [value]="r.hours" (change)="set(r, 'hours', +$any($event.target).value)" [disabled]="!canRecord() || r.self" /></label>
-          <label class="muted text-xs font-medium">{{ 'attendance.overtime' | translate }}
-            <input class="control num" type="number" min="0" max="24" step="0.5" [value]="r.overtimeHours" (change)="set(r, 'overtimeHours', +$any($event.target).value)" [disabled]="!canRecord() || r.self" /></label>
+          <mat-form-field class="num">
+            <mat-label>{{ 'attendance.hours' | translate }}</mat-label>
+            <input matInput type="number" min="0" max="24" step="0.5" [value]="r.hours" (change)="set(r, 'hours', +$any($event.target).value)" [disabled]="!canRecord() || r.self" />
+          </mat-form-field>
+          <mat-form-field class="num">
+            <mat-label>{{ 'attendance.overtime' | translate }}</mat-label>
+            <input matInput type="number" min="0" max="24" step="0.5" [value]="r.overtimeHours" (change)="set(r, 'overtimeHours', +$any($event.target).value)" [disabled]="!canRecord() || r.self" />
+          </mat-form-field>
           }
         </div>
       }
@@ -104,13 +108,13 @@ interface Draft { employeeId: string; name: string; self: boolean; status: strin
       <div class="save-bar"><button mat-flat-button type="button" (click)="save()" [disabled]="!dirty()">{{ 'attendance.saveDay' | translate }}</button></div>
     }`,
   styles: `
-    .num { width: 5rem; margin-inline-start: 6px; }
+    .num { width: 8.5rem; }
     .save-bar { display: none; }
     @media (max-width: 700px) {
       .row .person { flex-basis: 100%; }
       .row .chips { width: 100%; }
       .row .chips button { flex: 1 0 auto; min-height: 44px; padding: 0 8px; white-space: nowrap; }
-      .num { height: 44px; }
+      .num { flex: 1; }
       .filters > button[mat-flat-button] { display: none; }
       .save-bar { display: grid; position: sticky; bottom: 0; z-index: 5; padding: 12px 0; background: linear-gradient(to top, var(--ui-surface) 60%, transparent); }
       .save-bar button { height: 48px; }
