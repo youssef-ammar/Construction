@@ -293,3 +293,33 @@ describe('providers of a category and categories of revenue', () => {
     expect(recent[0]).toMatchObject({ flow: 'REVENUE', category: 'Scrap sales', who: 'Scrap yard', amount: '120.000' });
   });
 });
+
+describe('traites and the work money is for', () => {
+  const stats = async () => (await rival.get('/finance/statistics').expect(200)).body;
+
+  it('keeps a traite we give unpaid until it is marked paid', async () => {
+    const before = (await stats()).company.expenses;
+    await rival.post('/finance/expenses', { date: today, amount: '300', category: 'OTHER', method: 'TRAITE' }).expect(400);
+    await rival.post('/finance/expenses', { date: today, amount: '300', category: 'OTHER', payee: 'Traite Co', method: 'TRAITE', dueDate: addDays(today, 20), paidAmount: '300' }).expect(201);
+    let now = await stats();
+    expect(Number(now.company.expenses.alert) - Number(before.alert)).toBe(300);
+    expect(now.company.expenses.paid).toBe(before.paid);
+    const due = now.traites.find((t: { party: string }) => t.party === 'Traite Co');
+    await rival.post(`/treasury/dues/${due.id}/settle`, { date: today }).expect(204);
+    now = await stats();
+    expect(now.company.expenses.alert).toBe(before.alert);
+    expect(Number(now.company.expenses.paid) - Number(before.paid)).toBe(300);
+  });
+
+  it('counts a traite received at once, and adds up each work', async () => {
+    const project = (await rival.post('/projects', { reference: 'TR-1', name: 'Traite house' }).expect(201)).body.id;
+    await rival.post(`/projects/${project}/works`, { name: 'Tiling', date: today, price: '1000', supplement: false }).expect(201);
+    const work = (await rival.get('/finance/targets').expect(200)).body.projects.find((p: { id: string }) => p.id === project).works[0].id;
+    await rival.post(`/projects/${project}/expenses`, { date: today, amount: '80', category: 'OTHER', workItemId: work }).expect(201);
+    await rival.post(`/projects/${project}/payments`, { date: today, amount: '400', method: 'TRAITE', dueDate: addDays(today, 60), workItemId: work }).expect(201);
+    const mine = (await stats()).projects.find((p: { id: string }) => p.id === project);
+    expect(mine.revenues.paid).toBe('400.000');
+    expect(mine.works).toMatchObject([{ name: 'Tiling', spent: '80.000', received: '400.000' }]);
+    await rival.post('/finance/expenses', { date: today, amount: '1', category: 'OTHER', workItemId: work }).expect(400);
+  });
+});
