@@ -69,6 +69,8 @@ export class PaymentDto {
   @ValidateIf(present) @IsUUID() invoiceId?: string;
   /** Pays (part of) this contract work or supplement: money in. */
   @ValidateIf(present) @IsUUID() workItemId?: string;
+  /** One of the company's own categories of revenue. */
+  @ValidateIf(present) @IsUUID() customCategoryId?: string | null;
 }
 export class VoidDto {
   @Transform(trim) @IsString() @Length(2, 500) reason: string;
@@ -92,7 +94,7 @@ type Scope = string | null;
 
 const EXPENSE = { customCategory: true, phase: true, createdBy: true, attachments: true, payments: true } satisfies Prisma.ExpenseInclude;
 const INVOICE = { createdBy: true, attachments: true, payments: true } satisfies Prisma.ClientInvoiceInclude;
-const PAYMENT = { createdBy: true, attachments: true, expense: true, invoice: true, workItem: true } satisfies Prisma.PaymentInclude;
+const PAYMENT = { customCategory: true, createdBy: true, attachments: true, expense: true, invoice: true, workItem: true } satisfies Prisma.PaymentInclude;
 
 const money = (d: Prisma.Decimal) => d.toFixed(3);
 const settlement = (amount: Prisma.Decimal, payments: { amount: Prisma.Decimal; voidedAt: Date | null }[]) => {
@@ -109,7 +111,7 @@ const presentInvoice = (i: Prisma.ClientInvoiceGetPayload<{ include: typeof INVO
   by: fullName(i.createdBy), voided: !!i.voidedAt, voidReason: i.voidReason, ...settlement(i.amount, i.payments), attachments: i.attachments.map(presentFile),
 });
 const presentPayment = (p: Prisma.PaymentGetPayload<{ include: typeof PAYMENT }>) => ({
-  id: p.id, date: toDay(p.date), amount: money(p.amount), direction: p.direction, category: p.category, method: p.method,
+  id: p.id, categoryName: p.customCategory?.name ?? null, date: toDay(p.date), amount: money(p.amount), direction: p.direction, category: p.category, method: p.method,
   party: p.party ?? p.expense?.payee ?? p.invoice?.party ?? null, work: p.workItem?.name ?? null, reference: p.reference, note: p.note, by: fullName(p.createdBy),
   voided: !!p.voidedAt, voidReason: p.voidReason,
   /** Recorded by a cheque or traite: it is changed on the treasury screen. */
@@ -197,6 +199,26 @@ export class MoneyService {
     return row;
   }
 
+  /** What the caller typed in last, on the company or any project, newest first. */
+  recent(actor: Actor) {
+    return this.db.tenant(actor.companyId, async (tx) => {
+      const { currency } = await tx.company.findUniqueOrThrow({ where: { id: actor.companyId } });
+      const query = { where: { createdById: actor.id, voidedAt: null }, orderBy: { createdAt: 'desc' as const }, take: 8, include: { project: true, customCategory: true } };
+      const expenses = await tx.expense.findMany({ ...query, where: { ...query.where, recurringId: null } });
+      const received = await tx.payment.findMany({ ...query, where: { ...query.where, direction: 'IN' } });
+      const rows = [
+        ...expenses.map((e) => ({ row: e, flow: 'EXPENSE', who: e.payee })),
+        ...received.map((p) => ({ row: p, flow: 'REVENUE', who: p.party })),
+      ].sort((a, b) => b.row.createdAt.getTime() - a.row.createdAt.getTime()).slice(0, 8);
+      return {
+        items: rows.map(({ row, flow, who }) => ({
+          id: row.id, flow, who, date: toDay(row.date)!, amount: money(row.amount), currency: row.project?.currency ?? currency,
+          category: row.customCategory?.name ?? null, project: row.project?.name ?? null,
+        })),
+      };
+    });
+  }
+
   companySummary(actor: Actor) {
     return this.db.tenant(actor.companyId, async (tx) => {
       await postCharges(tx, actor.companyId);
@@ -234,10 +256,10 @@ export class MoneyService {
         throw badRequest('INVALID_REFERENCE', 'Choose a phase of the project');
       }
       const amount = new Prisma.Decimal(dto.amount);
-      const supplier = dto.supplierId ? await supplierFor(tx, dto.supplierId, dto.category) : null;
-      const current = id ? (await tx.expense.findFirst({ where: { id, projectId: scope } }))?.customCategoryId : null;
-      const own = dto.customCategoryId ? await categoryFor(tx, dto.customCategoryId, current) : null;
-      if (own && dto.category !== 'OTHER') throw badRequest('INVALID_REFERENCE', 'Your own categories are of the kind OTHER');
+      const current = id ? await tx.expense.findFirst({ where: { id, projectId: scope } }) : null;
+      const own = dto.customCategoryId ? await categoryFor(tx, dto.customCategoryId, 'EXPENSE', current?.customCategoryId) : null;
+      if (own && dto.category !== own.base) throw badRequest('INVALID_REFERENCE', 'The kind does not match the category');
+      const supplier = dto.supplierId ? await supplierFor(tx, dto.supplierId, dto.category, own?.id, current?.supplierId) : null;
       const data = {
         date: fromDay(dto.date), amount, customCategoryId: own?.id ?? null, category: dto.category, phaseId: dto.phaseId || null, supplierId: supplier?.id ?? null,
         payee: supplier?.name ?? dto.payee ?? null, service: dto.service || supplier?.service || null,
@@ -360,12 +382,14 @@ export class MoneyService {
         this.mustOwe(work, dto.amount);
       }
       const out = !!dto.expenseId;
+      if (dto.customCategoryId && out) throw badRequest('INVALID_REFERENCE', 'A category of revenue is for money received');
+      const own = dto.customCategoryId ? await categoryFor(tx, dto.customCategoryId, 'REVENUE') : null;
       const row = await tx.payment.create({
         data: {
           companyId: actor.companyId, projectId: scope, createdById: actor.id, direction: out ? 'OUT' : 'IN',
           category: out ? null : dto.category || (scope ? 'CLIENT' : 'OTHER_REVENUE'), method: dto.method || null,
           date: fromDay(dto.date), amount: dto.amount, party: dto.party || null, reference: dto.reference || null, note: dto.note ?? null,
-          expenseId: dto.expenseId || null, invoiceId: dto.invoiceId || null, workItemId: dto.workItemId || null,
+          expenseId: dto.expenseId || null, invoiceId: dto.invoiceId || null, workItemId: dto.workItemId || null, customCategoryId: own?.id ?? null,
         },
       });
       await audit(tx, actor, client, { action: 'payments.create', entityType: 'payment', entityId: row.id, after: dto });
@@ -546,6 +570,9 @@ export class CompanyMoneyController {
 
   @RequirePermission('payments.view') @Get('summary')
   summary(@CurrentActor() a: Actor) { return this.money.companySummary(a); }
+
+  @RequirePermission('expenses.create') @Get('recent')
+  recent(@CurrentActor() a: Actor) { return this.money.recent(a); }
 
   @RequirePermission('expenses.view') @Get('charges')
   charges(@CurrentActor() a: Actor) { return this.money.charges(a); }

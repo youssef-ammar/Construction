@@ -6,6 +6,7 @@ import { addDays, fromDay, toDay, todayIn } from '../common/dates';
 import { STANDARD_DAY_HOURS, dayCost } from '../modules/hr/pay';
 import { sum } from '../modules/money/totals';
 import { paydays } from '../modules/payroll/schedule';
+import { linkDefault } from '../modules/money/categories';
 
 /**
  * Run by hand, once: empties one company and fills it with an invented project. It runs in the release
@@ -16,7 +17,7 @@ const MARK = 'company.replaced_with_example';
 
 /** Children before parents. Accounts, roles, sessions, departments and the audit trail stay. */
 export const CLEARED = [
-  'attachments', 'payments', 'money_dues', 'cash_balances', 'client_payments', 'wage_payments', 'expenses', 'client_invoices', 'work_items', 'suppliers', 'recurring_expenses', 'expense_categories',
+  'attachments', 'payments', 'money_dues', 'cash_balances', 'client_payments', 'wage_payments', 'expenses', 'client_invoices', 'work_items', 'category_suppliers', 'suppliers', 'recurring_expenses', 'expense_categories',
   'timesheet_entries', 'timesheets', 'leave_requests', 'attendances', 'report_lines', 'daily_reports', 'task_comments', 'task_dependencies', 'task_assignees',
   'tasks', 'milestones', 'phase_measurements', 'project_phases', 'team_members', 'teams', 'project_assignments', 'employee_rates', 'employee_compensations',
   'certifications', 'employees', 'project_members', 'sites', 'projects', 'clients',
@@ -117,6 +118,7 @@ async function fill(tx: Tx, company: { id: string; currency: string; timezone: s
     ['SUBCONTRACTOR', 'Terrassement Sahel', 'Terrassement'], ['SUBCONTRACTOR', 'Ali Ben Salah', 'Plomberie'], ['SUBCONTRACTOR', 'Karim Trabelsi', 'Électricité'],
   ] as const).map(([kind, name, service], i) => ({ id: randomUUID(), companyId, kind, name, service, phone: `+216 00 000 01${i}` }));
   await tx.supplier.createMany({ data: suppliers });
+  for (const supplier of suppliers) await linkDefault(tx, companyId, supplier);
   const who = (name: string) => suppliers.find((s) => s.name === name)!;
 
   // [day, amount, paid, kind, supplier or payee, phase, due, note]. No phase: a general cost of the company.
