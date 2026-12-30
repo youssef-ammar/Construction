@@ -12,6 +12,8 @@ import { MoneyPipe } from '../shared/money.pipe';
 import { categoryForm, providerForm } from './categories';
 import { amount, methodField, normalised, req, today } from './money';
 
+interface Target { id: string; name: string; works: { id: string; name: string }[] }
+
 /** Two buttons: money out, which asks for a category first, and money in, which goes straight to the form. */
 @Component({
   imports: [...UI, RouterLink, MoneyPipe],
@@ -39,6 +41,7 @@ import { amount, methodField, normalised, req, today } from './money';
 
     <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
       <h2 class="section m-0">{{ 'quick.recent' | translate }}</h2>
+      @if (auth.can('payments.view')) { <a mat-button routerLink="/statistics"><mat-icon>bar_chart</mat-icon>{{ 'nav.statistics' | translate }}</a> }
       <a mat-button routerLink="/categories"><mat-icon>category</mat-icon>{{ 'categories.title' | translate }}</a>
     </div>
     <app-state [loading]="recent.loading() && !recent.data()" [error]="recent.error()" (retry)="recent.load()" />
@@ -48,7 +51,7 @@ import { amount, methodField, normalised, req, today } from './money';
           <div class="flex items-center justify-between gap-3 px-4 py-3">
             <div class="min-w-0">
               <div class="font-medium">{{ e.category || (e.flow === 'EXPENSE' ? ('quick.expense' | translate) : ('quick.revenue' | translate)) }}@if (e.who) { · {{ e.who }} }</div>
-              <div class="muted text-xs">{{ e.date }}@if (e.project) { · {{ e.project }} }</div>
+              <div class="muted text-xs">{{ e.date }}@if (e.project) { · {{ e.project }} }@if (e.work) { · {{ e.work }} }</div>
             </div>
             <b dir="ltr" [class.error-text]="e.flow === 'EXPENSE'">{{ e.flow === 'EXPENSE' ? '−' : '+' }} {{ e.amount | money: e.currency }}</b>
           </div>
@@ -57,7 +60,7 @@ import { amount, methodField, normalised, req, today } from './money';
     }`,
 })
 export class QuickPage {
-  private readonly auth = inject(AuthService);
+  readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly form = formOpener();
   private readonly notify = inject(NotifyService);
@@ -96,18 +99,19 @@ export class QuickPage {
 
   /** The short form: of an expense in a category, or of a revenue, which has none. */
   private async add(category: ExpenseCategoryTotal | null): Promise<void> {
-    let projects: { id: string; name: string }[] = [];
+    let projects: Target[] = [];
     try {
-      if (this.auth.me()?.permissions.any.includes('projects.view')) {
-        projects = (await firstValueFrom(this.http.get<{ items: { id: string; name: string }[] }>('/api/v1/projects?pageSize=100'))).items;
-      }
+      projects = (await firstValueFrom(this.http.get<{ projects: Target[] }>('/api/v1/finance/targets'))).projects;
     } catch (error) {
       this.notify.error(error);
       return;
     }
+    const worksOf = (id: unknown) => projects.find((p) => p.id === id)?.works ?? [];
+    const none = { value: '', labelKey: 'common.none' };
+    const traite = (v: Record<string, unknown>) => v['method'] === 'TRAITE';
     const provider = (category: ExpenseCategoryTotal): Field => ({
       name: 'supplierId', label: 'categories.provider', type: 'select', value: '', wide: true,
-      options: [{ value: '', labelKey: 'common.none' }, ...category.suppliers.map((p) => ({ value: p.id, label: p.name }))],
+      options: [none, ...category.suppliers.map((p) => ({ value: p.id, label: p.name }))],
       add: {
         label: 'categories.addProvider',
         run: async () => {
@@ -123,16 +127,24 @@ export class QuickPage {
         { name: 'amount', label: 'money.amount', validators: amount },
         { name: 'date', label: 'common.date', type: 'date', value: today(), validators: req },
         ...(category ? [provider(category)] : [{ name: 'party', label: 'quick.from', wide: true }]),
-        ...(category ? [{ name: 'paidNow', label: 'money.paidNow', type: 'select' as const, value: 'FULL', options: [{ value: 'FULL', labelKey: 'money.paidFull' }, { value: 'NONE', labelKey: 'money.paidNone' }] }] : []),
         methodField(),
-        ...(projects.length ? [{ name: 'projectId', label: 'common.project', type: 'select' as const, value: '', options: [{ value: '', labelKey: 'common.none' }, ...projects.map((p) => ({ value: p.id, label: p.name }))] }] : []),
+        { name: 'dueDate', label: 'quick.traiteDue', type: 'date', showIf: traite },
+        ...(category ? [{ name: 'paidNow', label: 'money.paidNow', type: 'select' as const, value: 'FULL', showIf: (v: Record<string, unknown>) => !traite(v), options: [{ value: 'FULL', labelKey: 'money.paidFull' }, { value: 'NONE', labelKey: 'money.paidNone' }] }] : []),
+        ...(projects.length ? [
+          { name: 'projectId', label: 'common.project', type: 'select' as const, value: '', options: [none, ...projects.map((p) => ({ value: p.id, label: p.name }))] },
+          { name: 'workItemId', label: 'quick.work', type: 'select' as const, value: '', showIf: (v: Record<string, unknown>) => !!worksOf(v['projectId']).length,
+            optionsFor: (v: Record<string, unknown>) => [none, ...worksOf(v['projectId']).map((w) => ({ value: w.id, label: w.name }))] },
+        ] : []),
         { name: 'note', label: 'common.note', type: 'textarea', wide: true },
       ],
       save: (v) => {
-        const { projectId, paidNow, ...rest } = normalised(v) as Record<string, unknown>;
+        const { projectId, paidNow, workItemId, dueDate, ...rest } = normalised(v) as Record<string, unknown>;
+        // A work chosen before the project was changed does not follow it.
+        if (worksOf(projectId).some((w) => w.id === workItemId)) rest['workItemId'] = workItemId;
+        if (rest['method'] === 'TRAITE') rest['dueDate'] = dueDate;
         const url = projectId ? `/api/v1/projects/${String(projectId)}` : '/api/v1/finance';
         return firstValueFrom(category
-          ? this.http.post(`${url}/expenses`, { ...rest, category: category.base, customCategoryId: category.id, paidAmount: paidNow === 'FULL' ? rest['amount'] : undefined })
+          ? this.http.post(`${url}/expenses`, { ...rest, category: category.base, customCategoryId: category.id, paidAmount: paidNow === 'FULL' && rest['method'] !== 'TRAITE' ? rest['amount'] : undefined })
           : this.http.post(`${url}/payments`, rest));
       },
     });

@@ -131,6 +131,7 @@ export class Shell {
       { path: '/projects', group: 'nav.groupWork', label: 'nav.projects', icon: 'apartment', show: true },
       { path: '/my-work', group: 'nav.groupWork', label: 'nav.mywork', icon: 'assignment_ind', show: true },
       { path: '/finance', group: 'nav.groupMoney', label: 'nav.finance', icon: 'request_quote', show: this.auth.can('expenses.view') },
+      { path: '/statistics', group: 'nav.groupMoney', label: 'nav.statistics', icon: 'bar_chart', show: this.auth.can('payments.view') },
       { path: '/categories', group: 'nav.groupMoney', label: 'nav.categories', icon: 'category', show: this.auth.can('expenses.view') },
       { path: '/suppliers', group: 'nav.groupMoney', label: 'nav.suppliers', icon: 'local_shipping', show: !!me?.permissions.any.some((p) => p === 'suppliers.view' || p === 'expenses.view') },
       { path: '/payroll', group: 'nav.groupMoney', label: 'nav.payroll', icon: 'payments', show: this.auth.can('employees.manage_salary') },

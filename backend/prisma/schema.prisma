@@ -959,6 +959,9 @@ model Expense {
   payee       String?
   /// What a subcontractor was hired for.
   service     String?
+  /// The line of the project's works it was spent on.
+  workItemId  String?         @map("work_item_id") @db.Uuid
+  workItem    WorkItem?       @relation(fields: [companyId, workItemId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
   /// On the list of suppliers; `payee` keeps the name.
   supplierId  String?         @map("supplier_id") @db.Uuid
   supplier    Supplier?       @relation(fields: [companyId, supplierId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
@@ -991,6 +994,7 @@ model Expense {
   @@index([customCategoryId])
   @@index([projectId, date])
   @@index([supplierId])
+  @@index([workItemId])
   @@map("expenses")
 }
 
@@ -1169,6 +1173,8 @@ model Payment {
   date        DateTime         @db.Date
   amount      Decimal          @db.Decimal(18, 3)
   party       String?
+  /// Of a traite received: when the bank pays it. It already counts as received.
+  dueDate     DateTime?        @map("due_date") @db.Date
   reference   String?
   note        String?
   projectId   String?          @map("project_id") @db.Uuid
@@ -1237,6 +1243,7 @@ model WorkItem {
   project     Project   @relation(fields: [companyId, projectId], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
   createdBy   User      @relation(fields: [companyId, createdById], references: [companyId, id], onDelete: NoAction, onUpdate: NoAction)
   payments    Payment[]
+  expenses    Expense[]
 
   @@unique([companyId, id])
   @@index([projectId])

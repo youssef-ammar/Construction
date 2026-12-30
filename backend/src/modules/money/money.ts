@@ -16,7 +16,7 @@ import type { Upload } from '../../common/storage';
 import { Optional } from '../../common/validation';
 import { trim } from '../auth/dto';
 import { supplierFor } from '../suppliers/suppliers';
-import { companyCash, paidOf, projectCash, statusOf } from './ledger';
+import { companyCash, worksByProject, paidOf, projectCash, statusOf } from './ledger';
 import { postCharges } from './recurring';
 import { spending, sum, totalsBy } from './totals';
 import { categoryFor } from './categories';
@@ -35,6 +35,8 @@ export class ExpenseDto {
   /** One of the company's own categories; the expense is then of the kind OTHER. */
   @ValidateIf(present) @IsUUID() customCategoryId?: string | null;
   @ValidateIf(present) @IsUUID() phaseId?: string | null;
+  /** A line of the project's works. Left out on a correction, it stays. */
+  @ValidateIf(present) @IsUUID() workItemId?: string | null;
   @Optional() @Transform(trim) @IsString() @MaxLength(150) payee?: string;
   /** From the list of suppliers; the name and service then come from there. */
   @ValidateIf(present) @IsUUID() supplierId?: string | null;
@@ -60,6 +62,8 @@ export class PaymentDto {
   @Matches(AMOUNT) amount: string;
   @ValidateIf(present) @IsIn(INCOME) category?: IncomeCategory;
   @ValidateIf(present) @IsIn(METHODS) method?: PaymentMethod;
+  /** When a traite falls due. */
+  @ValidateIf(present) @IsDateString() dueDate?: string | null;
   @Optional() @Transform(trim) @IsString() @MaxLength(150) party?: string;
   @Optional() @IsString() @MaxLength(100) reference?: string;
   @Optional() @IsString() @MaxLength(1000) note?: string;
@@ -102,7 +106,7 @@ const settlement = (amount: Prisma.Decimal, payments: { amount: Prisma.Decimal; 
   return { paid: money(paid), outstanding: money(Prisma.Decimal.max(0, amount.minus(paid))), status: statusOf(amount, paid) };
 };
 const presentExpense = (e: Prisma.ExpenseGetPayload<{ include: typeof EXPENSE }>) => ({
-  id: e.id, date: toDay(e.date), amount: money(e.amount), category: e.category, customCategoryId: e.customCategoryId, categoryName: e.customCategory?.name ?? null, phaseId: e.phaseId, phase: e.phase?.name ?? null,
+  id: e.id, date: toDay(e.date), amount: money(e.amount), category: e.category, customCategoryId: e.customCategoryId, categoryName: e.customCategory?.name ?? null, workItemId: e.workItemId, phaseId: e.phaseId, phase: e.phase?.name ?? null,
   payee: e.payee, supplierId: e.supplierId, service: e.service, number: e.number, dueDate: toDay(e.dueDate), note: e.note, by: fullName(e.createdBy), voided: !!e.voidedAt, voidReason: e.voidReason,
   ...settlement(e.amount, e.payments), attachments: e.attachments.map(presentFile),
 });
@@ -199,11 +203,82 @@ export class MoneyService {
     return row;
   }
 
+  /** The projects a new entry can name, each with its works. */
+  targets(actor: Actor) {
+    return this.db.tenant(actor.companyId, async (tx) => {
+      const projects = await tx.project.findMany({
+        where: { archivedAt: null }, orderBy: { name: 'asc' },
+        select: { id: true, name: true, workItems: { where: { voidedAt: null }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }], select: { id: true, name: true } } },
+      });
+      return { projects: projects.filter((p) => actor.access.can('expenses.create', p.id)).map((p) => ({ id: p.id, name: p.name, works: p.workItems })) };
+    });
+  }
+
+  /** Per project: what we paid, still wait to pay and owe by traite; what came in and is still awaited. */
+  statistics(actor: Actor) {
+    return this.db.tenant(actor.companyId, async (tx) => {
+      await postCharges(tx, actor.companyId);
+      const { currency } = await tx.company.findUniqueOrThrow({ where: { id: actor.companyId } });
+      const today = await companyToday(tx, actor.companyId);
+      const projects = await tx.project.findMany({ where: { currency }, orderBy: { name: 'asc' }, select: { id: true, name: true } });
+      const ours = { voidedAt: null, OR: [{ projectId: null }, { projectId: { in: projects.map((p) => p.id) } }] };
+      const [expenses, received, invoices, works, dues, contract] = await Promise.all([
+        tx.expense.findMany({ where: ours, include: { payments: true } }),
+        tx.payment.findMany({ where: { ...ours, direction: 'IN' } }),
+        tx.clientInvoice.findMany({ where: ours, include: { payments: true } }),
+        tx.workItem.findMany({ where: { voidedAt: null }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] }),
+        tx.moneyDue.findMany({ where: { direction: 'PAY', kind: 'TRAITE', voidedAt: null, settledOn: null }, orderBy: { dueDate: 'asc' } }),
+        worksByProject(tx),
+      ]);
+      const bills = new Map(expenses.map((e) => [e.id, e]));
+      // A traite entered on the treasury screen alone belongs to no project.
+      const traites = dues.filter((d) => !d.expenseId || bills.has(d.expenseId));
+      const zero = new Prisma.Decimal(0);
+      const open = (r: { amount: Prisma.Decimal; payments: Parameters<typeof paidOf>[0] }) => Prisma.Decimal.max(zero, r.amount.minus(paidOf(r.payments)));
+
+      const spent = (projectId: string | null) => {
+        const mine = expenses.filter((e) => e.projectId === projectId);
+        let alert = zero;
+        let waiting = zero;
+        for (const e of mine) {
+          const left = open(e);
+          const byTraite = Prisma.Decimal.min(left, sum(traites.filter((d) => d.expenseId === e.id).map((d) => d.amount)));
+          alert = alert.plus(byTraite);
+          waiting = waiting.plus(left.minus(byTraite));
+        }
+        if (projectId === null) alert = alert.plus(sum(traites.filter((d) => !d.expenseId).map((d) => d.amount)));
+        return { alert: money(alert), waiting: money(waiting), paid: money(sum(mine.map((e) => paidOf(e.payments)))) };
+      };
+      const income = (projectId: string | null) => ({
+        paid: money(sum(received.filter((p) => p.projectId === projectId).map((p) => p.amount))),
+        waiting: money((projectId && contract.get(projectId)?.toReceive) || sum(invoices.filter((i) => i.projectId === projectId).map(open))),
+      });
+
+      return {
+        currency,
+        traites: traites
+          .map((d) => ({
+            id: d.id, party: d.party, amount: money(d.amount), dueDate: toDay(d.dueDate)!, late: toDay(d.dueDate)! < today,
+            project: projects.find((p) => p.id === (d.expenseId ? bills.get(d.expenseId)!.projectId : null))?.name ?? null,
+          })),
+        projects: projects.map((p) => ({
+          id: p.id, name: p.name, expenses: spent(p.id), revenues: income(p.id),
+          works: works.filter((w) => w.projectId === p.id).map((w) => ({
+            id: w.id, name: w.name,
+            spent: money(sum(expenses.filter((e) => e.workItemId === w.id).map((e) => e.amount))),
+            received: money(sum(received.filter((r) => r.workItemId === w.id).map((r) => r.amount))),
+          })),
+        })),
+        company: { expenses: spent(null), revenues: income(null) },
+      };
+    });
+  }
+
   /** What the caller typed in last, on the company or any project, newest first. */
   recent(actor: Actor) {
     return this.db.tenant(actor.companyId, async (tx) => {
       const { currency } = await tx.company.findUniqueOrThrow({ where: { id: actor.companyId } });
-      const query = { where: { createdById: actor.id, voidedAt: null }, orderBy: { createdAt: 'desc' as const }, take: 8, include: { project: true, customCategory: true } };
+      const query = { where: { createdById: actor.id, voidedAt: null }, orderBy: { createdAt: 'desc' as const }, take: 8, include: { project: true, customCategory: true, workItem: true } };
       const expenses = await tx.expense.findMany({ ...query, where: { ...query.where, recurringId: null } });
       const received = await tx.payment.findMany({ ...query, where: { ...query.where, direction: 'IN' } });
       const rows = [
@@ -213,7 +288,7 @@ export class MoneyService {
       return {
         items: rows.map(({ row, flow, who }) => ({
           id: row.id, flow, who, date: toDay(row.date)!, amount: money(row.amount), currency: row.project?.currency ?? currency,
-          category: row.customCategory?.name ?? null, project: row.project?.name ?? null,
+          category: row.customCategory?.name ?? null, project: row.project?.name ?? null, work: row.workItem?.name ?? null,
         })),
       };
     });
@@ -260,7 +335,15 @@ export class MoneyService {
       const own = dto.customCategoryId ? await categoryFor(tx, dto.customCategoryId, 'EXPENSE', current?.customCategoryId) : null;
       if (own && dto.category !== own.base) throw badRequest('INVALID_REFERENCE', 'The kind does not match the category');
       const supplier = dto.supplierId ? await supplierFor(tx, dto.supplierId, dto.category, own?.id, current?.supplierId) : null;
+      const workItemId = dto.workItemId === undefined ? current?.workItemId ?? null : dto.workItemId || null;
+      if (workItemId && workItemId !== current?.workItemId && !(scope && (await tx.workItem.count({ where: { id: workItemId, projectId: scope, voidedAt: null } })))) {
+        throw badRequest('INVALID_REFERENCE', 'Choose a work of the project');
+      }
+      // A traite we give is only a promise: nothing is paid until it is marked paid on its day.
+      const traite = !id && dto.method === 'TRAITE';
+      if (traite && !dto.dueDate) throw badRequest('DUE_DATE_REQUIRED', 'Give the date the traite falls due');
       const data = {
+        workItemId,
         date: fromDay(dto.date), amount, customCategoryId: own?.id ?? null, category: dto.category, phaseId: dto.phaseId || null, supplierId: supplier?.id ?? null,
         payee: supplier?.name ?? dto.payee ?? null, service: dto.service || supplier?.service || null,
         number: dto.number || null, dueDate: dto.dueDate ? fromDay(dto.dueDate) : null, note: dto.note ?? null,
@@ -269,7 +352,14 @@ export class MoneyService {
         if (dto.paidAmount && amount.lt(dto.paidAmount)) throw conflict('OVERPAID', 'The payment is more than what is still owed');
         const row = await tx.expense.create({ data: { ...data, companyId: actor.companyId, projectId: scope, createdById: actor.id } });
         // Whoever records a purchase may say what they paid for it on the spot.
-        if (dto.paidAmount) {
+        if (traite) {
+          await tx.moneyDue.create({
+            data: {
+              companyId: actor.companyId, createdById: actor.id, direction: 'PAY', kind: 'TRAITE', expenseId: row.id,
+              party: data.payee ?? own?.name ?? 'Traite', number: data.number, amount, dueDate: fromDay(dto.dueDate!),
+            },
+          });
+        } else if (dto.paidAmount) {
           await tx.payment.create({
             data: {
               companyId: actor.companyId, projectId: scope, expenseId: row.id, initial: true, direction: 'OUT', createdById: actor.id,
@@ -287,6 +377,11 @@ export class MoneyService {
       const entry = live.length === 1 && live[0]!.initial && live[0]!.amount.eq(before.amount) ? live[0]! : null;
       if (!entry && amount.lt(paidOf(live))) throw conflict('BELOW_PAID', 'The amount is less than what was already paid');
       await this.changeLive(tx.expense.updateMany({ where: { id, voidedAt: null }, data }));
+      // The traite entered with the expense follows its correction.
+      await tx.moneyDue.updateMany({
+        where: { expenseId: id, kind: 'TRAITE', amount: before.amount, voidedAt: null, settledOn: null },
+        data: { amount, ...(data.dueDate && { dueDate: data.dueDate }) },
+      });
       if (entry) await tx.payment.update({ where: { id: entry.id }, data: { amount, date: data.date } });
       await audit(tx, actor, client, { action: 'expenses.update', entityType: 'expense', entityId: id, before: presentExpense(before), after: dto });
       return { id };
@@ -367,9 +462,25 @@ export class MoneyService {
     return this.db.tenant(actor.companyId, async (tx) => {
       await this.check(tx, actor, scope, dto.date);
       if ([dto.expenseId, dto.invoiceId, dto.workItemId].filter(Boolean).length > 1) throw badRequest('INVALID_REFERENCE', 'A payment settles one thing');
+      if (dto.method === 'TRAITE' && !dto.dueDate) throw badRequest('DUE_DATE_REQUIRED', 'Give the date the traite falls due');
       if (dto.expenseId) {
         await this.lock(tx, 'expenses', dto.expenseId);
-        this.mustOwe(await this.expense(tx, scope, dto.expenseId), dto.amount);
+        const bill = await this.expense(tx, scope, dto.expenseId);
+        this.mustOwe(bill, dto.amount);
+        // Paying a bill by traite schedules it; it is paid once marked so.
+        if (dto.method === 'TRAITE') {
+          const promised = await tx.moneyDue.findMany({ where: { expenseId: bill.id, voidedAt: null, settledOn: null } });
+          if (bill.amount.minus(paidOf(bill.payments)).minus(sum(promised.map((d) => d.amount))).lt(dto.amount)) throw conflict('OVERPAID', 'The payment is more than what is still owed');
+          const due = await tx.moneyDue.create({
+            data: {
+              companyId: actor.companyId, createdById: actor.id, direction: 'PAY', kind: 'TRAITE', expenseId: bill.id,
+              party: dto.party || bill.payee || bill.customCategory?.name || 'Traite', number: dto.reference || null, note: dto.note || null,
+              amount: dto.amount, dueDate: fromDay(dto.dueDate!),
+            },
+          });
+          await audit(tx, actor, client, { action: 'treasury.create', entityType: 'company', entityId: actor.companyId, after: dto });
+          return { id: due.id };
+        }
       }
       if (dto.invoiceId) {
         await this.lock(tx, 'client_invoices', dto.invoiceId);
@@ -389,6 +500,7 @@ export class MoneyService {
           companyId: actor.companyId, projectId: scope, createdById: actor.id, direction: out ? 'OUT' : 'IN',
           category: out ? null : dto.category || (scope ? 'CLIENT' : 'OTHER_REVENUE'), method: dto.method || null,
           date: fromDay(dto.date), amount: dto.amount, party: dto.party || null, reference: dto.reference || null, note: dto.note ?? null,
+          dueDate: dto.method === 'TRAITE' ? fromDay(dto.dueDate!) : null,
           expenseId: dto.expenseId || null, invoiceId: dto.invoiceId || null, workItemId: dto.workItemId || null, customCategoryId: own?.id ?? null,
         },
       });
@@ -570,6 +682,12 @@ export class CompanyMoneyController {
 
   @RequirePermission('payments.view') @Get('summary')
   summary(@CurrentActor() a: Actor) { return this.money.companySummary(a); }
+
+  @RequirePermission('expenses.create') @Get('targets')
+  targets(@CurrentActor() a: Actor) { return this.money.targets(a); }
+
+  @RequirePermission('payments.view') @Get('statistics')
+  statistics(@CurrentActor() a: Actor) { return this.money.statistics(a); }
 
   @RequirePermission('expenses.create') @Get('recent')
   recent(@CurrentActor() a: Actor) { return this.money.recent(a); }

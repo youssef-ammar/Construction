@@ -186,5 +186,13 @@ export interface RecurringCharges { currency: string; total: string; items: Recu
 export type CategoryFlow = 'EXPENSE' | 'REVENUE';
 export interface Provider { id: string; name: string; phone: string | null }
 export interface ExpenseCategoryTotal { id: string; name: string; flow: CategoryFlow; base: string; archived: boolean; month: string; total: string; suppliers: Provider[] }
-export interface RecentEntry { id: string; flow: CategoryFlow; who: string | null; date: string; amount: string; currency: string; category: string | null; project: string | null }
+export interface RecentEntry { id: string; flow: CategoryFlow; who: string | null; date: string; amount: string; currency: string; category: string | null; project: string | null; work: string | null }
+interface Spent { alert: string; waiting: string; paid: string }
+interface Income { paid: string; waiting: string }
+export interface Statistics {
+  currency: string;
+  traites: { id: string; party: string; amount: string; dueDate: string; late: boolean; project: string | null }[];
+  projects: { id: string; name: string; expenses: Spent; revenues: Income; works: { id: string; name: string; spent: string; received: string }[] }[];
+  company: { expenses: Spent; revenues: Income };
+}
 export interface ExpenseCategories { currency: string; items: ExpenseCategoryTotal[] }
