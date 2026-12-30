@@ -57,6 +57,10 @@ export class TimesheetDto {
   @IsArray() @ArrayMaxSize(100) @ValidateNested({ each: true }) @Type(() => EntryDto) entries: EntryDto[];
 }
 
+/** The project's team, and whoever was pointed on it for that day. */
+const onProjectThatDay = (projectId: string, date: Date): Prisma.EmployeeWhereInput =>
+  ({ OR: [{ assignments: { some: { projectId } } }, { rel_Attendance_employee: { some: { projectId, date } } }] });
+
 const WITH_EMPLOYEE = { employee: { include: { assignments: true } }, entries: { include: { project: true, task: true } } } satisfies Prisma.TimesheetInclude;
 type SheetRow = Prisma.TimesheetGetPayload<{ include: typeof WITH_EMPLOYEE }>;
 
@@ -90,7 +94,7 @@ export class TimeService {
   sheet(actor: Actor, projectId: string, date: string) {
     return this.db.tenant(actor.companyId, async (tx) => {
       const day = date || (await companyToday(tx, actor.companyId));
-      const employees = await tx.employee.findMany({ where: { assignments: { some: { projectId } } }, orderBy: { lastName: 'asc' } });
+      const employees = await tx.employee.findMany({ where: onProjectThatDay(projectId, fromDay(day)), orderBy: { lastName: 'asc' } });
       const records = await tx.attendance.findMany({ where: { projectId, date: fromDay(day) } });
       const phases = await tx.projectPhase.findMany({ where: { projectId }, orderBy: { sortOrder: 'asc' } });
       return {
@@ -113,7 +117,7 @@ export class TimeService {
       const date = fromDay(dto.date);
       if (toDay(date)! > (await companyToday(tx, actor.companyId))) throw badRequest('FUTURE_DATE', 'The date is in the future');
       for (const entry of dto.entries) {
-        const employee = await tx.employee.findFirst({ where: { id: entry.employeeId, assignments: { some: { projectId } } } });
+        const employee = await tx.employee.findFirst({ where: { id: entry.employeeId, ...onProjectThatDay(projectId, date) } });
         if (!employee) throw badRequest('NOT_ASSIGNED', 'The employee is not assigned to this project');
         if (own(actor, employee)) throw forbidden('SELF_CHANGE', 'Use check-in for your own attendance');
         if (entry.overtimeHours > entry.hours) throw badRequest('INVALID_HOURS', 'Overtime cannot exceed total hours');

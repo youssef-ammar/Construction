@@ -329,13 +329,14 @@ describe('workers, pointage and their monthly card', () => {
   const day = today;
   const month = today.slice(0, 7);
 
-  it('points a worker on a project without assigning them first, and works out what is left', async () => {
+  it('points a worker on a project for that day only, and works out what is left', async () => {
     const worker = (await rival.post('/ouvriers', { firstName: 'Karim', lastName: 'Test', dailyRate: '60' }).expect(201)).body.id;
     const project = (await rival.post('/projects', { reference: 'PT-1', name: 'Pointed' }).expect(201)).body.id;
     const other = (await rival.post('/projects', { reference: 'PT-2', name: 'Other' }).expect(201)).body.id;
     await rival.put('/pointage', { date: day, projectId: project, entries: [{ employeeId: worker, days: 0.5, overtimeAmount: '15' }] }).expect(204);
     await rival.put('/pointage', { date: day, projectId: other, entries: [{ employeeId: worker, days: 1 }] }).expect(400);
     await rival.put('/pointage', { date: day, projectId: other, entries: [{ employeeId: worker, days: 0.5 }] }).expect(204);
+    expect((await rival.get(`/projects/${project}/employees`).expect(200)).body).toEqual([]);
     const sheet = (await rival.get(`/pointage?date=${day}&projectId=${project}`).expect(200)).body;
     expect(sheet.rows.find((r: { employeeId: string }) => r.employeeId === worker)).toMatchObject({ days: 0.5, overtimeAmount: '15.000', elsewhere: 0.5 });
     await rival.post(`/ouvriers/${worker}/bonuses`, { date: day, amount: '20' }).expect(201);
