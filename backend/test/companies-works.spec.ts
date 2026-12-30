@@ -349,3 +349,21 @@ describe('workers, pointage and their monthly card', () => {
     await rival.delete(`/expense-categories/${labour.id}`).expect(400);
   });
 });
+
+describe('the list of traites', () => {
+  const list = async () => (await rival.get('/treasury').expect(200)).body.register as { id: string; party: string; dueDate: string | null; bank: string | null }[];
+
+  it('keeps a bank, accepts an amount with no date and lets an entry be corrected', async () => {
+    const due = { direction: 'PAY', kind: 'TRAITE', party: 'Dated Co', amount: '1258.17', dueDate: addDays(today, 7), bank: 'Test Bank' };
+    await rival.post('/treasury/dues', due).expect(204);
+    await rival.post('/treasury/dues', { direction: 'PAY', kind: 'OTHER', party: 'Undated Co', amount: '600' }).expect(204);
+    let rows = await list();
+    expect(rows.find((d) => d.party === 'Dated Co')).toMatchObject({ bank: 'Test Bank', dueDate: addDays(today, 7) });
+    // What has no date comes last.
+    expect(rows[rows.length - 1]).toMatchObject({ party: 'Undated Co', dueDate: null });
+    const id = rows.find((d) => d.party === 'Undated Co')!.id;
+    await rival.patch(`/treasury/dues/${id}`, { party: 'Undated Co', amount: '650', dueDate: addDays(today, 3), bank: 'Other Bank' }).expect(204);
+    rows = await list();
+    expect(rows.find((d) => d.id === id)).toMatchObject({ amount: '650.000', bank: 'Other Bank' });
+  });
+});

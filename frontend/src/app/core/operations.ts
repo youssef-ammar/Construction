@@ -150,13 +150,13 @@ export interface MaterialCosts {
 
 export interface Due {
   id: string; direction: 'PAY' | 'RECEIVE'; kind: 'TRAITE' | 'CHEQUE' | 'OTHER'; party: string; number: string | null; note: string | null;
-  amount: string; dueDate: string; settledOn: string | null;
+  amount: string; dueDate: string | null; bank: string | null; linked: boolean; settledOn: string | null;
 }
 export interface Treasury {
   currency: string; today: string; until: string; balance: { entered: string; date: string } | null;
   available: string; toPay: string; wages: string; toReceive: string; after: string; shortfall: { date: string; amount: string } | null;
   events: { date: string; type: 'WAGES' | 'DUE'; direction: 'PAY' | 'RECEIVE'; amount: string; balanceAfter: string; workers: number; estimated: boolean; overdue: boolean; due: Due | null }[];
-  later: Due[]; done: Due[];
+  later: Due[]; done: Due[]; register: Due[];
 }
 
 export interface Urgent { kind: 'SHORTFALL' | 'WAGES' | 'PAY' | 'RECEIVE' | 'COLLECT'; label: string | null; amount: string; date: string | null; late: boolean; projectId: string | null }

@@ -88,7 +88,7 @@ export class OverviewService {
     const forecast = await this.treasury.forecast(actor);
     const soon = addDays(forecast.today, SOON_DAYS);
     const dated: Urgent[] = forecast.events.flatMap((e) =>
-      e.due && e.due.dueDate <= soon ? [{ kind: e.direction, label: e.due.party, amount: e.due.amount, date: e.due.dueDate, late: e.overdue, projectId: null }] : [],
+      e.due && e.due.dueDate! <= soon ? [{ kind: e.direction, label: e.due.party, amount: e.due.amount, date: e.due.dueDate, late: e.overdue, projectId: null }] : [],
     );
     const collect = await this.db.tenant(actor.companyId, async (tx) => {
       const { currency } = await tx.company.findUniqueOrThrow({ where: { id: actor.companyId } });

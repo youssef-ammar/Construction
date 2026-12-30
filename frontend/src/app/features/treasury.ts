@@ -20,18 +20,78 @@ const url = '/api/v1/treasury';
   imports: [...UI, MatSlideToggle, MoneyPipe],
   template: `
     <app-page-header [heading]="'nav.treasury' | translate" [subtitle]="'treasury.subtitle' | translate">
-      @if (canEdit) {
+      @if (canEdit && view() === 'forecast') {
         <button mat-stroked-button type="button" (click)="setBalance()"><mat-icon>account_balance</mat-icon>{{ 'treasury.setBalance' | translate }}</button>
         <button mat-flat-button type="button" (click)="add()"><mat-icon>add</mat-icon>{{ 'treasury.add' | translate }}</button>
       }
     </app-page-header>
+    <div class="chips mb-4" role="group">
+      @for (v of views; track v) { <button type="button" [class.on]="view() === v" [attr.aria-pressed]="view() === v" (click)="view.set(v)">{{ 'register.' + v | translate }}</button> }
+    </div>
+
+    @if (view() === 'list' && data.data(); as t) {
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="chips" role="group">
+          @for (s of states; track s) { <button type="button" [class.on]="state() === s" [attr.aria-pressed]="state() === s" (click)="state.set(s)">{{ 'register.' + s | translate }}</button> }
+        </div>
+        @if (canEdit) { <button mat-flat-button type="button" (click)="edit(null)"><mat-icon>add</mat-icon>{{ 'common.add' | translate }}</button> }
+      </div>
+      @for (table of tables(t); track table.title) {
+        <h2 class="section">{{ table.title | translate }}</h2>
+        <mat-card appearance="outlined" class="mb-6">
+          <div class="table-scroll">
+            <table class="w-full text-sm">
+              <thead><tr class="text-start">
+                <th scope="col" class="p-2 text-start">{{ 'register.company' | translate }}</th>
+                @if (table.dated) { <th scope="col" class="hidden p-2 text-start md:table-cell">{{ 'treasury.dueDate' | translate }}</th> }
+                <th scope="col" class="p-2 text-end">{{ 'money.amount' | translate }}</th>
+                @if (table.dated) { <th scope="col" class="p-2 text-end">{{ 'register.daysLeft' | translate }}</th> }
+                <th scope="col" class="hidden p-2 md:table-cell">{{ 'common.status' | translate }}</th>
+                <th scope="col" class="hidden p-2 text-start md:table-cell">{{ 'register.bank' | translate }}</th>
+                <th scope="col" class="hidden p-2 md:table-cell"></th>
+              </tr></thead>
+              <tbody>
+                @for (d of table.rows; track d.id) {
+                  <tr class="border-t">
+                    <th scope="row" class="p-2 text-start font-semibold">
+                      @if (canEdit && !d.settledOn) { <button type="button" class="cursor-pointer text-start underline" (click)="edit(d)">{{ d.party }}</button> } @else { {{ d.party }} }
+                      <div class="muted font-normal md:hidden">{{ d.dueDate ? format.day(d.dueDate) : '' }} {{ d.bank }}</div>
+                      @if (canEdit && !d.settledOn) { <button mat-stroked-button type="button" class="mt-1 md:hidden!" (click)="settle(d)">{{ 'treasury.paid' | translate }}</button> }
+                      @if (canEdit && d.settledOn) { <button mat-stroked-button type="button" class="mt-1 md:hidden!" (click)="reopen(d)">{{ 'treasury.undo' | translate }}</button> }
+                    </th>
+                    @if (table.dated) { <td class="hidden whitespace-nowrap p-2 md:table-cell">{{ d.dueDate ? format.day(d.dueDate) : '' }}</td> }
+                    <td class="whitespace-nowrap p-2 text-end">{{ d.amount | money: t.currency }}</td>
+                    @if (table.dated) { <td class="p-2 text-end" [class.error-text]="!d.settledOn && left(d, t.today) < 0">{{ d.settledOn ? '' : left(d, t.today) }}</td> }
+                    <td class="hidden whitespace-nowrap p-2 text-center md:table-cell"><span class="badge" [attr.data-status]="status(d, t.today).tone">{{ status(d, t.today).label | translate }}</span></td>
+                    <td class="hidden p-2 md:table-cell">{{ d.bank }}</td>
+                    <td class="hidden whitespace-nowrap p-2 text-end md:table-cell">
+                      @if (canEdit) {
+                        @if (d.settledOn) { <button mat-icon-button type="button" (click)="reopen(d)" [attr.aria-label]="'treasury.undo' | translate"><mat-icon>undo</mat-icon></button> }
+                        @else {
+                          <button mat-stroked-button type="button" (click)="settle(d)">{{ 'treasury.paid' | translate }}</button>
+                          <button mat-icon-button type="button" (click)="cancel(d)" [attr.aria-label]="'money.cancelEntry' | translate"><mat-icon>block</mat-icon></button>
+                        }
+                      }
+                    </td>
+                  </tr>
+                } @empty { <tr><td class="p-2" colspan="7"><app-empty icon="receipt_long" /></td></tr> }
+              </tbody>
+              <tfoot><tr class="border-t font-semibold"><th scope="row" class="p-2 text-start">{{ 'register.total' | translate }}</th>@if (table.dated) { <td></td> }<td class="whitespace-nowrap p-2 text-end">{{ total(table.rows) | money: t.currency }}</td></tr></tfoot>
+            </table>
+          </div>
+        </mat-card>
+      }
+    }
+
+    @if (view() === 'forecast') {
     <div class="chips mb-4" role="group">
       @for (n of horizons; track n) {
         <button type="button" [class.on]="days() === n" [attr.aria-pressed]="days() === n" (click)="look(n)">{{ 'treasury.next' | translate: { n } }}</button>
       }
     </div>
     <app-state [loading]="data.loading() && !data.data()" [error]="data.error()" (retry)="data.load()" />
-    @if (data.data(); as t) {
+    }
+    @if (view() === 'forecast' && data.data(); as t) {
       @if (!t.balance) {
         <p class="notice mb-4" role="alert"><mat-icon aria-hidden="true">info</mat-icon>{{ 'treasury.noBalance' | translate }}</p>
       }
@@ -69,7 +129,7 @@ const url = '/api/v1/treasury';
               @if (e.due; as d) {
                 <div class="row-title">{{ d.party }}</div>
                 <div class="muted text-xs">{{ 'treasury.kind_' + d.kind | translate }}@if (d.number) { · {{ d.number }} }@if (d.note) { · {{ d.note }} }
-                  @if (e.overdue) { <span class="badge" data-status="DELAYED">{{ 'treasury.late' | translate }} {{ format.day(d.dueDate) }}</span> }</div>
+                  @if (e.overdue) { <span class="badge" data-status="DELAYED">{{ 'treasury.late' | translate }} {{ format.day(d.dueDate!) }}</span> }</div>
               } @else {
                 <div class="row-title">{{ 'treasury.wages' | translate: { n: e.workers } }}</div>
                 <div class="muted text-xs">{{ (e.estimated ? 'treasury.estimate' : 'treasury.owedNow') | translate }}</div>
@@ -96,7 +156,7 @@ const url = '/api/v1/treasury';
               @for (d of list.items; track d.id) {
                 <div class="row">
                   <div class="min-w-0 flex-1"><div class="row-title">{{ d.party }}</div>
-                    <div class="muted text-xs">{{ 'treasury.kind_' + d.kind | translate }} · {{ format.day(d.settledOn ?? d.dueDate) }}</div></div>
+                    <div class="muted text-xs">{{ 'treasury.kind_' + d.kind | translate }} · {{ format.day((d.settledOn ?? d.dueDate)!) }}</div></div>
                   <b [class.in]="d.direction === 'RECEIVE'">{{ d.amount | money: t.currency }}</b>
                   @if (canEdit) {
                     @if (d.settledOn) { <button mat-icon-button type="button" (click)="reopen(d)" [attr.aria-label]="'treasury.undo' | translate" [matTooltip]="'treasury.undo' | translate"><mat-icon>undo</mat-icon></button> }
@@ -115,6 +175,10 @@ export class TreasuryPage {
   private readonly form = formOpener();
   readonly canEdit = inject(AuthService).can('payments.create');
   readonly format = dates();
+  readonly views = ['list', 'forecast'] as const;
+  readonly view = signal<'list' | 'forecast'>('list');
+  readonly states = ['open', 'settled', 'all'] as const;
+  readonly state = signal<'open' | 'settled' | 'all'>('open');
   readonly horizons = [30, 60, 90];
   readonly days = signal(30);
   /** Only hides the lines; the amounts left always include wages. */
@@ -123,6 +187,51 @@ export class TreasuryPage {
 
   constructor() {
     void this.data.load();
+  }
+
+  /** The traites by date, then what is owed with no date yet: the two blocks of the sheet. */
+  tables(t: Treasury): { title: string; dated: boolean; rows: Due[] }[] {
+    const state = this.state();
+    const rows = t.register.filter((d) => state === 'all' || !!d.settledOn === (state === 'settled'));
+    const undated = rows.filter((d) => !d.dueDate);
+    return [
+      { title: 'register.dated', dated: true, rows: rows.filter((d) => d.dueDate) },
+      ...(undated.length ? [{ title: 'register.undated', dated: false, rows: undated }] : []),
+    ];
+  }
+
+  left(d: Due, today: string): number {
+    return Math.round((Date.parse(d.dueDate!) - Date.parse(today)) / 86_400_000);
+  }
+
+  status(d: Due, today: string): { label: string; tone: string } {
+    if (d.settledOn) return { label: 'register.paid', tone: 'DRAFT' };
+    return d.dueDate && this.left(d, today) < 0 ? { label: 'register.late', tone: 'DELAYED' } : { label: 'register.running', tone: 'ACTIVE' };
+  }
+
+  total(rows: Due[]): string {
+    // In millimes, so that adding does not drift.
+    return (rows.reduce((sum, d) => sum + Math.round(Number(d.amount) * 1000), 0) / 1000).toFixed(3);
+  }
+
+  /** The columns of the sheet and nothing more. */
+  async edit(d: Due | null): Promise<void> {
+    const saved = await this.form({
+      title: d ? 'common.edit' : 'common.add',
+      fields: [
+        { name: 'party', label: 'register.company', value: d?.party ?? '', validators: req, wide: true },
+        { name: 'amount', label: 'money.amount', value: d?.amount ?? '', validators: [...req, Validators.pattern(/^\s*\d{1,15}([.,]\d{1,3})?\s*$/)] },
+        { name: 'dueDate', label: 'register.dueOptional', type: 'date', value: d?.dueDate ?? '' },
+        { name: 'bank', label: 'register.bank', value: d?.bank ?? '', wide: true },
+      ],
+      save: (v) => {
+        const body = { party: v['party'], amount: decimal(v['amount']), dueDate: v['dueDate'] || undefined, bank: v['bank'] };
+        return firstValueFrom(d
+          ? this.http.patch(`${url}/dues/${d.id}`, body)
+          : this.http.post(`${url}/dues`, { ...body, direction: 'PAY', kind: body.dueDate ? 'TRAITE' : 'OTHER' }));
+      },
+    });
+    if (saved) await this.data.load();
   }
 
   look(n: number): void {
