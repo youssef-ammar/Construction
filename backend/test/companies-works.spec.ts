@@ -235,7 +235,8 @@ describe('fixed charges of the company', () => {
 
 describe('categories the company adds itself', () => {
   // The other company's owner: earlier tests change the first owner's password.
-  const own = async () => (await rival.get('/expense-categories').expect(200)).body.items;
+  // Main d'œuvre is always listed; these tests are about the others.
+  const own = async () => (await rival.get('/expense-categories').expect(200)).body.items.filter((c: { base: string }) => c.base !== 'LABOUR');
   const spend = (body: object) => rival.post('/finance/expenses', { date: today, category: 'OTHER', ...body });
   let tips: string;
 
@@ -321,5 +322,29 @@ describe('traites and the work money is for', () => {
     expect(mine.revenues.paid).toBe('400.000');
     expect(mine.works).toMatchObject([{ name: 'Tiling', spent: '80.000', received: '400.000' }]);
     await rival.post('/finance/expenses', { date: today, amount: '1', category: 'OTHER', workItemId: work }).expect(400);
+  });
+});
+
+describe('workers, pointage and their monthly card', () => {
+  const day = today;
+  const month = today.slice(0, 7);
+
+  it('points a worker on a project without assigning them first, and works out what is left', async () => {
+    const worker = (await rival.post('/ouvriers', { firstName: 'Karim', lastName: 'Test', dailyRate: '60' }).expect(201)).body.id;
+    const project = (await rival.post('/projects', { reference: 'PT-1', name: 'Pointed' }).expect(201)).body.id;
+    const other = (await rival.post('/projects', { reference: 'PT-2', name: 'Other' }).expect(201)).body.id;
+    await rival.put('/pointage', { date: day, projectId: project, entries: [{ employeeId: worker, days: 0.5, overtimeAmount: '15' }] }).expect(204);
+    await rival.put('/pointage', { date: day, projectId: other, entries: [{ employeeId: worker, days: 1 }] }).expect(400);
+    await rival.put('/pointage', { date: day, projectId: other, entries: [{ employeeId: worker, days: 0.5 }] }).expect(204);
+    const sheet = (await rival.get(`/pointage?date=${day}&projectId=${project}`).expect(200)).body;
+    expect(sheet.rows.find((r: { employeeId: string }) => r.employeeId === worker)).toMatchObject({ days: 0.5, overtimeAmount: '15.000', elsewhere: 0.5 });
+    await rival.post(`/ouvriers/${worker}/bonuses`, { date: day, amount: '20' }).expect(201);
+    await rival.post(`/payroll/${worker}/payments`, { date: day, amount: '30', method: 'CASH' }).expect(201);
+    const card = (await rival.get(`/ouvriers/${worker}/fiche?month=${month}`).expect(200)).body;
+    expect(card.totals).toEqual({ worked: 1, wages: '60.000', overtime: '15.000', bonus: '20.000', acompte: '30.000', rest: '65.000' });
+    expect(card.days[Number(day.slice(8)) - 1]).toMatchObject({ worked: 1, acompte: '30.000' });
+    const labour = (await rival.get('/expense-categories').expect(200)).body.items.find((c: { base: string }) => c.base === 'LABOUR');
+    expect(labour.suppliers).toContainEqual(expect.objectContaining({ id: worker, total: '30.000', outstanding: '65.000' }));
+    await rival.delete(`/expense-categories/${labour.id}`).expect(400);
   });
 });

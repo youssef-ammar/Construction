@@ -26,6 +26,15 @@ export class ProviderDto {
   @ValidateIf((_, v) => !!v) @Transform(trim) @IsString() @MaxLength(40) phone?: string;
 }
 
+/** Main d'œuvre is always there: its providers are the workers. */
+async function labourCategory(tx: Tx, companyId: string): Promise<void> {
+  if (await tx.customCategory.findFirst({ where: { flow: 'EXPENSE', base: 'LABOUR', archivedAt: null } })) return;
+  const name = 'Main d’œuvre';
+  const same = await tx.customCategory.findFirst({ where: { flow: 'EXPENSE', name: { equals: name, mode: 'insensitive' } } });
+  if (same) await tx.customCategory.update({ where: { id: same.id }, data: { base: 'LABOUR', archivedAt: null } });
+  else await tx.customCategory.createMany({ data: [{ companyId, name, base: 'LABOUR' }], skipDuplicates: true });
+}
+
 const DEFAULT_NAMES: Partial<Record<ExpenseCategory, string>> = { MATERIALS: 'Matériaux', SUBCONTRACTOR: 'Sous-traitance' };
 
 /** A provider entered by kind, from the Fournisseurs screen or an expense form, joins the category of that kind. */
@@ -58,12 +67,14 @@ export class CategoriesService {
       const { currency } = await tx.company.findUniqueOrThrow({ where: { id: actor.companyId } });
       const month = (await companyToday(tx, actor.companyId)).slice(0, 7);
       const projects = (await tx.project.findMany({ where: { currency }, select: { id: true } })).map((p) => p.id).filter((id) => actor.access.can('expenses.view', id));
+      await labourCategory(tx, actor.companyId);
       const rows = await tx.customCategory.findMany({ orderBy: { name: 'asc' }, include: { suppliers: { include: { supplier: true } } } });
       const where = (action: 'expenses' | 'payments') => ({
         voidedAt: null,
         OR: [{ projectId: { in: projects.filter((id) => actor.access.can(`${action}.view`, id)) } }, ...(actor.access.can(`${action}.view`) ? [{ projectId: null }] : [])],
       });
-      const expenses = await tx.expense.findMany({ where: where('expenses'), select: { customCategoryId: true, category: true, amount: true, date: true } });
+      const expenses = await tx.expense.findMany({ where: where('expenses'), include: { payments: true } });
+      const labour = actor.access.can('employees.manage_salary') ? await this.workers(tx) : { suppliers: [], paid: [] };
       const received = await tx.payment.findMany({ where: { ...where('payments'), direction: 'IN', customCategoryId: { not: null } }, select: { customCategoryId: true, amount: true, date: true } });
       return {
         currency,
@@ -71,13 +82,22 @@ export class CategoriesService {
           // Expenses entered by kind, with no category named, count for the category of that kind.
           const own = c.flow === 'REVENUE'
             ? received.filter((p) => p.customCategoryId === c.id)
-            : expenses.filter((e) => e.customCategoryId === c.id || (!e.customCategoryId && c.base !== 'OTHER' && e.category === c.base));
+            : [
+                ...expenses.filter((e) => e.customCategoryId === c.id || (!e.customCategoryId && c.base !== 'OTHER' && e.category === c.base)),
+                ...(c.base === 'LABOUR' ? labour.paid : []),
+              ];
+          const bought = (supplierId: string) => expenses.filter((e) => e.supplierId === supplierId && (e.customCategoryId === c.id || (!e.customCategoryId && e.category === c.base)));
           return {
             id: c.id, name: c.name, flow: c.flow, base: c.base, archived: !!c.archivedAt,
             month: sum(own.filter((e) => toDay(e.date)!.startsWith(month)).map((e) => e.amount)).toFixed(3),
             total: sum(own.map((e) => e.amount)).toFixed(3),
-            suppliers: c.suppliers
-              .map(({ supplier: p }) => ({ id: p.id, name: p.name, phone: p.phone, archived: !!p.archivedAt }))
+            suppliers: c.base === 'LABOUR' ? labour.suppliers : c.suppliers
+              .map(({ supplier: p }) => {
+                const own = bought(p.id);
+                const total = sum(own.map((e) => e.amount));
+                const paid = sum(own.flatMap((e) => e.payments).filter((x) => !x.voidedAt).map((x) => x.amount));
+                return { id: p.id, name: p.name, phone: p.phone, archived: !!p.archivedAt, total: total.toFixed(3), outstanding: total.minus(paid).toFixed(3) };
+              })
               .filter((p) => !p.archived)
               .sort((a, b) => a.name.localeCompare(b.name)),
           };
@@ -86,10 +106,27 @@ export class CategoriesService {
     });
   }
 
+  /** The workers, with what each has been paid and is still owed. */
+  private async workers(tx: Tx) {
+    const rows = await tx.employee.findMany({
+      orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+      include: { payments: { where: { voidedAt: null } }, bonuses: { where: { voidedAt: null } }, rel_Attendance_employee: true },
+    });
+    return {
+      paid: rows.flatMap((w) => w.payments),
+      suppliers: rows.filter((w) => w.status !== 'TERMINATED').map((w) => {
+        const paid = sum(w.payments.map((p) => p.amount));
+        const earned = sum([...w.rel_Attendance_employee.flatMap((d) => (d.cost ? [d.cost] : [])), ...w.bonuses.map((b) => b.amount)]);
+        return { id: w.id, name: `${w.firstName} ${w.lastName}`, phone: w.phone, archived: false, total: paid.toFixed(3), outstanding: earned.minus(paid).toFixed(3) };
+      }),
+    };
+  }
+
   addProvider(actor: Actor, id: string, dto: ProviderDto, client: Client) {
     this.allow(actor, 'create');
     return this.db.tenant(actor.companyId, async (tx) => {
       const category = await this.find(tx, id);
+      if (category.base === 'LABOUR') throw badRequest('INVALID_REFERENCE', 'Workers are added as workers');
       if (category.flow !== 'EXPENSE') throw badRequest('INVALID_REFERENCE', 'Only categories of expense have providers');
       // One person is one provider: a name already on the list is reused, whatever it was first added as.
       let supplier = dto.supplierId
@@ -146,6 +183,7 @@ export class CategoriesService {
     this.allow(actor, 'delete');
     await this.db.tenant(actor.companyId, async (tx) => {
       const before = await this.find(tx, id);
+      if (before.base === 'LABOUR') throw badRequest('INVALID_REFERENCE', 'This category is always there');
       const used = { where: { customCategoryId: id } };
       // The category of a kind also holds the expenses entered by that kind.
       if (before.base !== 'OTHER' || (await tx.expense.count(used)) || (await tx.payment.count(used))) await tx.customCategory.update({ where: { id }, data: { archivedAt: new Date() } });

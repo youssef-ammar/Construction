@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Prisma } from '@prisma/client';
+import { Prisma, PaymentMethod } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsDateString, IsIn, IsInt, IsString, IsUUID, Matches, Max, MaxLength, Min, ValidateIf } from 'class-validator';
 import { Authenticated, RequirePermission } from '../../access/decorators';
@@ -20,6 +20,7 @@ import { Frequency, paydays } from './schedule';
 const FREQUENCIES = ['DAILY', 'WEEKLY', 'MONTHLY'] as const;
 
 export class WagePaymentDto {
+  @Optional() @IsIn(['CASH', 'TRANSFER', 'CHEQUE', 'TRAITE', 'CARD', 'OTHER']) method?: PaymentMethod;
   @IsDateString() date: string;
   @Matches(AMOUNT) amount: string;
   @Optional() @IsString() @MaxLength(500) note?: string;
@@ -38,6 +39,7 @@ export class RateDto {
 
 export const INCLUDE = {
   compensations: true,
+  bonuses: { where: { voidedAt: null } },
   rates: { orderBy: { effectiveFrom: 'asc' } },
   assignments: { include: { project: true } },
   payments: { include: { createdBy: true }, orderBy: [{ date: 'desc' }, { createdAt: 'desc' }] },
@@ -57,12 +59,13 @@ const rateOn = (worker: Worker, projectId: string | null, day: string) =>
 /** Where one worker stands today. Earned comes from priced attendance; paid from wage payments. */
 export function account(worker: Worker, today: string) {
   const days = worker.rel_Attendance_employee;
-  const earned = sum(days.map((d) => d.cost ?? zero));
+  const bonus = (until: string) => sum(worker.bonuses.filter((b) => toDay(b.date)! <= until).map((b) => b.amount));
+  const earned = sum(days.map((d) => d.cost ?? zero)).plus(bonus('9999-12-31'));
   const payments = worker.payments.filter((p) => !p.voidedAt);
   const paid = sum(payments.map((p) => p.amount));
   const owed = earned.minus(paid);
   const { last, next } = paydays(worker.payFrequency, worker.payDay, today);
-  const due = Prisma.Decimal.max(zero, sum(days.filter((d) => toDay(d.date)! <= last).map((d) => d.cost ?? zero)).minus(paid));
+  const due = Prisma.Decimal.max(zero, sum(days.filter((d) => toDay(d.date)! <= last).map((d) => d.cost ?? zero)).plus(bonus(last)).minus(paid));
   const countSince = (from: string) => new Set(days.filter((d) => toDay(d.date)! >= from).map((d) => toDay(d.date))).size;
   const agreed = rateOn(worker, null, today);
   const pay = worker.compensations[0];
@@ -165,7 +168,7 @@ export class PayrollService {
       await this.notSelf(tx, actor, id);
       if (dto.date.slice(0, 10) > addDays(await companyToday(tx, actor.companyId), 1)) throw badRequest('FUTURE_DATE', 'The date is in the future');
       const row = await tx.payment.create({
-        data: { companyId: actor.companyId, employeeId: id, createdById: actor.id, direction: 'OUT', date: fromDay(dto.date), amount: dto.amount, note: dto.note || null },
+        data: { companyId: actor.companyId, employeeId: id, createdById: actor.id, direction: 'OUT', date: fromDay(dto.date), amount: dto.amount, note: dto.note || null, method: dto.method || null },
       });
       // Amounts stay out of the audit log, which more people can read than salaries.
       await audit(tx, actor, client, { action: 'payroll.pay', entityType: 'employee', entityId: id, after: { paymentId: row.id } });

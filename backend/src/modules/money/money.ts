@@ -16,7 +16,7 @@ import type { Upload } from '../../common/storage';
 import { Optional } from '../../common/validation';
 import { trim } from '../auth/dto';
 import { supplierFor } from '../suppliers/suppliers';
-import { companyCash, worksByProject, paidOf, projectCash, statusOf } from './ledger';
+import { companyCash, worksByProject, wages, paidOf, projectCash, statusOf } from './ledger';
 import { postCharges } from './recurring';
 import { spending, sum, totalsBy } from './totals';
 import { categoryFor } from './categories';
@@ -222,13 +222,14 @@ export class MoneyService {
       const today = await companyToday(tx, actor.companyId);
       const projects = await tx.project.findMany({ where: { currency }, orderBy: { name: 'asc' }, select: { id: true, name: true } });
       const ours = { voidedAt: null, OR: [{ projectId: null }, { projectId: { in: projects.map((p) => p.id) } }] };
-      const [expenses, received, invoices, works, dues, contract] = await Promise.all([
+      const [expenses, received, invoices, works, dues, contract, labour] = await Promise.all([
         tx.expense.findMany({ where: ours, include: { payments: true } }),
         tx.payment.findMany({ where: { ...ours, direction: 'IN' } }),
         tx.clientInvoice.findMany({ where: ours, include: { payments: true } }),
         tx.workItem.findMany({ where: { voidedAt: null }, orderBy: [{ date: 'asc' }, { createdAt: 'asc' }] }),
         tx.moneyDue.findMany({ where: { direction: 'PAY', kind: 'TRAITE', voidedAt: null, settledOn: null }, orderBy: { dueDate: 'asc' } }),
         worksByProject(tx),
+        wages(tx),
       ]);
       const bills = new Map(expenses.map((e) => [e.id, e]));
       // A traite entered on the treasury screen alone belongs to no project.
@@ -247,7 +248,12 @@ export class MoneyService {
           waiting = waiting.plus(left.minus(byTraite));
         }
         if (projectId === null) alert = alert.plus(sum(traites.filter((d) => !d.expenseId).map((d) => d.amount)));
-        return { alert: money(alert), waiting: money(waiting), paid: money(sum(mine.map((e) => paidOf(e.payments)))) };
+        let paid = sum(mine.map((e) => paidOf(e.payments)));
+        if (projectId) {
+          waiting = waiting.plus(labour.owed.get(projectId) ?? zero);
+          paid = paid.plus(labour.paid.get(projectId) ?? zero);
+        }
+        return { alert: money(alert), waiting: money(waiting), paid: money(paid) };
       };
       const income = (projectId: string | null) => ({
         paid: money(sum(received.filter((p) => p.projectId === projectId).map((p) => p.amount))),
@@ -281,7 +287,13 @@ export class MoneyService {
       const query = { where: { createdById: actor.id, voidedAt: null }, orderBy: { createdAt: 'desc' as const }, take: 8, include: { project: true, customCategory: true, workItem: true } };
       const expenses = await tx.expense.findMany({ ...query, where: { ...query.where, recurringId: null } });
       const received = await tx.payment.findMany({ ...query, where: { ...query.where, direction: 'IN' } });
+      const wagesPaid = await tx.payment.findMany({
+        where: { createdById: actor.id, voidedAt: null, direction: 'OUT', employeeId: { not: null } },
+        orderBy: { createdAt: 'desc' }, take: 8, include: { employee: true },
+      });
+      const labour = await tx.customCategory.findFirst({ where: { flow: 'EXPENSE', base: 'LABOUR' } });
       const rows = [
+        ...wagesPaid.map((p) => ({ row: { ...p, project: null, workItem: null, customCategory: labour }, flow: 'EXPENSE', who: `${p.employee!.firstName} ${p.employee!.lastName}` })),
         ...expenses.map((e) => ({ row: e, flow: 'EXPENSE', who: e.payee })),
         ...received.map((p) => ({ row: p, flow: 'REVENUE', who: p.party })),
       ].sort((a, b) => b.row.createdAt.getTime() - a.row.createdAt.getTime()).slice(0, 8);
