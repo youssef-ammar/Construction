@@ -19,7 +19,7 @@ export const routes: Routes = [
       { path: 'dashboard', loadComponent: () => import('./features/dashboard').then((m) => m.DashboardPage) },
       { path: 'approvals', pathMatch: 'full', redirectTo: '' },
       { path: 'my-work', pathMatch: 'full', redirectTo: '' },
-      { path: 'time', loadComponent: () => import('./features/time').then((m) => m.TimePage) },
+      { path: 'time', pathMatch: 'full', redirectTo: '' },
       { path: 'quick', canActivate: [permission('expenses.create')], loadComponent: () => import('./features/quick').then((m) => m.QuickPage) },
       { path: 'statistics', canActivate: [permission('payments.view')], loadComponent: () => import('./features/statistics').then((m) => m.StatisticsPage) },
       { path: 'categories', canActivate: [permission('expenses.view')], loadComponent: () => import('./features/categories').then((m) => m.CategoriesPage) },

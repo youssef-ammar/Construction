@@ -137,7 +137,6 @@ export class Shell {
       { path: '/treasury', group: 'nav.groupMoney', label: 'nav.treasury', icon: 'account_balance', show: this.auth.can('payments.view') },
       { path: '/materials', group: 'nav.groupMoney', label: 'nav.materials', icon: 'inventory_2', show: this.auth.can('expenses.view') },
       { path: '/workforce', group: 'nav.groupPeople', label: 'nav.workforce', icon: 'engineering', show: !!me?.permissions.any.includes('employees.view') },
-      { path: '/time', group: 'nav.groupPeople', label: 'nav.time', icon: 'schedule', show: true },
       { path: '/clients', group: 'nav.groupDelivery', label: 'nav.clients', icon: 'handshake', show: this.auth.can('projects.view') },
       { path: '/users', group: 'nav.groupPeople', label: 'nav.users', icon: 'group', show: this.auth.can('users.view') },
       { path: '/roles', group: 'nav.groupAdmin', label: 'nav.roles', icon: 'admin_panel_settings', show: this.auth.can('roles.view') },
