@@ -52,7 +52,7 @@ test('owner sets up a project and invites its manager', async ({ page }) => {
 
   await page.getByRole('link', { name: 'Projects', exact: true }).click();
   await page.getByRole('link', { name: 'Harbour Tower' }).click();
-  await page.getByRole('tab', { name: 'Team' }).click();
+  await page.getByRole('button', { name: 'Access' }).click();
   await page.getByRole('button', { name: 'Add member' }).click();
   await dialog.getByLabel('User').click();
   await page.getByRole('option', { name: /Paula Manager/ }).click();

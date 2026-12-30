@@ -151,7 +151,7 @@ export const methodField = (): Field => ({ name: 'method', label: 'money.method'
             <button mat-menu-item type="button" (click)="expense(null, 'MATERIALS')"><mat-icon>local_shipping</mat-icon>{{ 'expenseKind.MATERIALS' | translate }}</button>
             <button mat-menu-item type="button" (click)="expense(null, 'SUBCONTRACTOR')"><mat-icon>handyman</mat-icon>{{ 'expenseKind.SUBCONTRACTOR' | translate }}</button>
             @if (projectId() ? can('attendance.view') : can('employees.manage_salary')) {
-              <a mat-menu-item [routerLink]="projectId() ? ['/projects', projectId(), 'attendance'] : ['/payroll']"><mat-icon>engineering</mat-icon>{{ 'expenseKind.EMPLOYEES' | translate }}</a>
+              <a mat-menu-item [routerLink]="projectId() ? ['/pointage'] : ['/payroll']"><mat-icon>engineering</mat-icon>{{ 'expenseKind.EMPLOYEES' | translate }}</a>
             }
             <button mat-menu-item type="button" (click)="expense(null, 'OTHER')"><mat-icon>more_horiz</mat-icon>{{ 'expenseKind.OTHER' | translate }}</button>
           </mat-menu>
