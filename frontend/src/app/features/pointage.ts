@@ -1,7 +1,6 @@
 import { DateField } from '../shared/date-field';
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { NotifyService } from '../core/notify.service';
@@ -12,10 +11,9 @@ import { decimal } from './money';
 
 /** One date, one project: pick who is there from all the workers, then save. */
 @Component({
-  imports: [DateField, ...UI, RouterLink],
+  imports: [DateField, ...UI],
   template: `
     <app-page-header [heading]="'nav.pointage' | translate" [subtitle]="'pointage.hint' | translate">
-      @if (auth.can('employees.manage_salary')) { <a mat-button routerLink="/ouvriers"><mat-icon>engineering</mat-icon>{{ 'nav.ouvriers' | translate }}</a> }
     </app-page-header>
     <app-state [loading]="data.loading() && !data.data()" [error]="data.error()" (retry)="load()" />
     @if (data.data(); as d) {
