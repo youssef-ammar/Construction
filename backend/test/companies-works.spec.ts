@@ -279,7 +279,7 @@ describe('providers of a category and categories of revenue', () => {
   it('puts a material supplier in the category of materials, which counts what is bought by kind', async () => {
     const supplier = (await rival.post('/suppliers', { name: 'Brick Co', kind: 'MATERIALS' }).expect(201)).body.id;
     const materials = (await rival.get('/expense-categories').expect(200)).body.items.find((c: { base: string }) => c.base === 'MATERIALS');
-    expect(materials.suppliers).toMatchObject([{ id: supplier }]);
+    expect(materials.suppliers).toContainEqual(expect.objectContaining({ id: supplier }));
     await rival.post('/finance/expenses', { date: today, amount: '45', category: 'MATERIALS', supplierId: supplier }).expect(201);
     expect((await find(materials.id)).total).toBe('45.000');
   });

@@ -23,6 +23,9 @@ CREATE POLICY tenant ON "category_suppliers" USING (app_bypass() OR company_id =
   WITH CHECK (app_bypass() OR company_id = app_company_id());
 
 -- The two kinds of provider become ordinary categories, with their providers in them.
+-- A provider may belong to a category of its own, so it is no longer only materials or subcontracting.
+ALTER TABLE "suppliers" DROP CONSTRAINT "supplier_kind";
+
 SELECT set_config('app.bypass', 'on', true);
 INSERT INTO "expense_categories" ("company_id", "name", "base")
 SELECT DISTINCT s.company_id, CASE s.kind::text WHEN 'MATERIALS' THEN 'Matériaux' ELSE 'Sous-traitance' END, s.kind

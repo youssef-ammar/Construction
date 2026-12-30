@@ -33,8 +33,8 @@ export async function linkDefault(tx: Tx, companyId: string, supplier: Pick<Supp
   const name = DEFAULT_NAMES[supplier.kind];
   if (!name) return;
   const category =
-    (await tx.customCategory.findFirst({ where: { flow: 'EXPENSE', base: supplier.kind } })) ??
-    (await tx.customCategory.findFirst({ where: { flow: 'EXPENSE', name: { equals: name, mode: 'insensitive' } } })) ??
+    (await tx.customCategory.findFirst({ where: { companyId, flow: 'EXPENSE', base: supplier.kind } })) ??
+    (await tx.customCategory.findFirst({ where: { companyId, flow: 'EXPENSE', name: { equals: name, mode: 'insensitive' } } })) ??
     (await tx.customCategory.create({ data: { companyId, name, base: supplier.kind } }));
   if (category.base !== supplier.kind) await tx.customCategory.update({ where: { id: category.id }, data: { base: supplier.kind } });
   await tx.categorySupplier.createMany({ data: [{ companyId, categoryId: category.id, supplierId: supplier.id }], skipDuplicates: true });

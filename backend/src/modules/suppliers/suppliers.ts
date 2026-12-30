@@ -165,7 +165,7 @@ export class SuppliersService {
 export async function supplierFor(tx: Tx, id: string, category: string, categoryId?: string | null, current?: string | null): Promise<Supplier> {
   const row = await tx.supplier.findUnique({ where: { id }, include: { categories: true } });
   // Theirs by kind, by being in the category chosen, or already named on this expense.
-  if (!row || !(row.kind === category || row.id === current || row.categories.some((c) => c.categoryId === categoryId))) throw badRequest('INVALID_REFERENCE', 'Choose a supplier from the list');
+  if (!row || !((category !== 'OTHER' && row.kind === category) || row.id === current || row.categories.some((c) => c.categoryId === categoryId))) throw badRequest('INVALID_REFERENCE', 'Choose a supplier from the list');
   return row;
 }
 
