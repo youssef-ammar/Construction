@@ -244,7 +244,7 @@ describe('categories the company adds itself', () => {
     await rival.post('/expense-categories', { name: 'tips' }).expect(409);
     await spend({ amount: '12.500', customCategoryId: tips }).expect(201);
     await spend({ amount: '7', customCategoryId: tips, date: addDays(today, -40) }).expect(201);
-    expect(await own()).toEqual([{ id: tips, name: 'Tips', archived: false, month: '12.500', total: '19.500' }]);
+    expect(await own()).toMatchObject([{ id: tips, name: 'Tips', flow: 'EXPENSE', archived: false, month: '12.500', total: '19.500', suppliers: [] }]);
     expect((await rival.get('/finance/expenses').expect(200)).body.items.some((e: { categoryName: string }) => e.categoryName === 'Tips')).toBe(true);
   });
 
@@ -257,5 +257,39 @@ describe('categories the company adds itself', () => {
   it('is closed to people without expenses and to other companies', async () => {
     await supervisor.get('/expense-categories').expect(403);
     await spend({ amount: '1', customCategoryId: '00000000-0000-4000-8000-000000000000' }).expect(400);
+  });
+});
+
+describe('providers of a category and categories of revenue', () => {
+  const find = async (id: string) => (await rival.get('/expense-categories').expect(200)).body.items.find((c: { id: string }) => c.id === id);
+  const create = async (name: string, flow?: string) => (await rival.post('/expense-categories', { name, flow }).expect(201)).body.id as string;
+
+  it('lets one provider serve two categories, and leaves them in one when removed from the other', async () => {
+    const paint = await create('Paint');
+    const glass = await create('Glass');
+    const id = (await rival.post(`/expense-categories/${paint}/suppliers`, { name: 'Samir' }).expect(201)).body.id;
+    expect((await rival.post(`/expense-categories/${glass}/suppliers`, { name: 'samir' }).expect(201)).body.id).toBe(id);
+    await rival.post('/finance/expenses', { date: today, amount: '30', category: 'OTHER', customCategoryId: glass, supplierId: id }).expect(201);
+    await rival.delete(`/expense-categories/${paint}/suppliers/${id}`).expect(204);
+    expect((await find(paint)).suppliers).toEqual([]);
+    expect(await find(glass)).toMatchObject({ total: '30.000', suppliers: [{ name: 'Samir' }] });
+    await rival.post('/finance/expenses', { date: today, amount: '1', category: 'OTHER', customCategoryId: paint, supplierId: id }).expect(400);
+  });
+
+  it('puts a material supplier in the category of materials, which counts what is bought by kind', async () => {
+    const supplier = (await rival.post('/suppliers', { name: 'Brick Co', kind: 'MATERIALS' }).expect(201)).body.id;
+    const materials = (await rival.get('/expense-categories').expect(200)).body.items.find((c: { base: string }) => c.base === 'MATERIALS');
+    expect(materials.suppliers).toMatchObject([{ id: supplier }]);
+    await rival.post('/finance/expenses', { date: today, amount: '45', category: 'MATERIALS', supplierId: supplier }).expect(201);
+    expect((await find(materials.id)).total).toBe('45.000');
+  });
+
+  it('adds up revenue by its own categories and lists what was typed in', async () => {
+    const sales = await create('Scrap sales', 'REVENUE');
+    await rival.post('/finance/payments', { date: today, amount: '120', customCategoryId: sales, party: 'Scrap yard' }).expect(201);
+    expect(await find(sales)).toMatchObject({ flow: 'REVENUE', total: '120.000' });
+    await rival.post('/finance/expenses', { date: today, amount: '1', category: 'OTHER', customCategoryId: sales }).expect(400);
+    const recent = (await rival.get('/finance/recent').expect(200)).body.items;
+    expect(recent[0]).toMatchObject({ flow: 'REVENUE', category: 'Scrap sales', who: 'Scrap yard', amount: '120.000' });
   });
 });

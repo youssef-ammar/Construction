@@ -14,6 +14,7 @@ import { Optional } from '../../common/validation';
 import { trim } from '../auth/dto';
 import { paidOf, statusOf } from '../money/ledger';
 import { sum } from '../money/totals';
+import { linkDefault } from '../money/categories';
 
 /** The kinds of expense that are owed to someone on the list. */
 export const SUPPLIER_KINDS = ['MATERIALS', 'SUBCONTRACTOR'] as const;
@@ -98,6 +99,7 @@ export class SuppliersService {
       const row = away
         ? await tx.supplier.update({ where: { id: away.id }, data: { ...data, archivedAt: null } })
         : await tx.supplier.create({ data: { ...data, kind: dto.kind, companyId: actor.companyId } });
+      await linkDefault(tx, actor.companyId, row);
       await audit(tx, actor, client, { action: 'suppliers.create', entityType: 'supplier', entityId: row.id, after: dto });
       return present(row);
     });
@@ -160,9 +162,10 @@ export class SuppliersService {
 }
 
 /** The supplier of an expense, who must be on the list for that kind of expense. */
-export async function supplierFor(tx: Tx, id: string, category: string): Promise<Supplier> {
-  const row = await tx.supplier.findUnique({ where: { id } });
-  if (!row || row.kind !== category) throw badRequest('INVALID_REFERENCE', 'Choose a supplier from the list');
+export async function supplierFor(tx: Tx, id: string, category: string, categoryId?: string | null, current?: string | null): Promise<Supplier> {
+  const row = await tx.supplier.findUnique({ where: { id }, include: { categories: true } });
+  // Theirs by kind, by being in the category chosen, or already named on this expense.
+  if (!row || !(row.kind === category || row.id === current || row.categories.some((c) => c.categoryId === categoryId))) throw badRequest('INVALID_REFERENCE', 'Choose a supplier from the list');
   return row;
 }
 

@@ -119,6 +119,7 @@ export interface Expense extends Entry, Settled {
 }
 export interface Invoice extends Entry, Settled { party: string; number: string | null; dueDate: string | null }
 export interface Payment extends Entry {
+  categoryName: string | null;
   direction: 'IN' | 'OUT'; category: string | null; method: string | null; party: string | null; work: string | null; reference: string | null; fromDue: boolean;
 }
 
@@ -166,7 +167,7 @@ export interface Overview {
   urgent: Urgent[]; more: number;
 }
 
-export type SupplierKind = 'MATERIALS' | 'SUBCONTRACTOR';
+export type SupplierKind = 'MATERIALS' | 'SUBCONTRACTOR' | 'OTHER';
 export interface Supplier { id: string; kind: SupplierKind; name: string; service: string | null; phone: string | null; note: string | null; archived: boolean }
 interface Worked { count: number; total: string; paid: string; outstanding: string }
 export interface Suppliers { currency: string; items: (Supplier & Worked)[] }
@@ -182,5 +183,8 @@ export interface SupplierDetail extends Supplier, Worked {
 export interface RecurringCharge { id: string; name: string; amount: string; category: string; firstDate: string; note: string | null }
 export interface RecurringCharges { currency: string; total: string; items: RecurringCharge[] }
 
-export interface ExpenseCategoryTotal { id: string; name: string; archived: boolean; month: string; total: string }
+export type CategoryFlow = 'EXPENSE' | 'REVENUE';
+export interface Provider { id: string; name: string; phone: string | null }
+export interface ExpenseCategoryTotal { id: string; name: string; flow: CategoryFlow; base: string; archived: boolean; month: string; total: string; suppliers: Provider[] }
+export interface RecentEntry { id: string; flow: CategoryFlow; who: string | null; date: string; amount: string; currency: string; category: string | null; project: string | null }
 export interface ExpenseCategories { currency: string; items: ExpenseCategoryTotal[] }

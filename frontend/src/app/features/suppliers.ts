@@ -70,7 +70,7 @@ const TONE = { PAID: 'ACTIVE', PARTIAL: 'PENDING', UNPAID: 'DELAYED' } as const;
 export class SuppliersPage {
   private readonly auth = inject(AuthService);
   private readonly editor = supplierEditor();
-  readonly kindFilters = ['', 'MATERIALS', 'SUBCONTRACTOR'] as const;
+  readonly kindFilters = ['', 'MATERIALS', 'SUBCONTRACTOR', 'OTHER'] as const;
   readonly periods = PERIODS;
   readonly kind = signal<string>('');
   readonly period = signal<Period>('ALL');
