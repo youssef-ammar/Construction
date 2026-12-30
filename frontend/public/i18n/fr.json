@@ -22,7 +22,7 @@
     "name": "ERP Construction"
   },
   "common": {
-    "save": "Enregistrer",
+    "today": "Aujourd’hui", "thisMonth": "Ce mois-ci", "clear": "Effacer", "save": "Enregistrer",
     "cancel": "Annuler",
     "close": "Fermer",
     "create": "Créer",

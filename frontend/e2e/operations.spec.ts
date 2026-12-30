@@ -89,7 +89,11 @@ test('manager plans, tracks a task and submits a daily report', async ({ page })
   await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Add milestone' }).click();
   await dialog.getByLabel('Name').fill('Slab poured');
-  await dialog.getByLabel('Due date').fill(plus(5));
+  // Dates are picked in the calendar, not typed.
+  await dialog.locator('app-date').click();
+  const due = new Date(plus(5));
+  if (due.getMonth() !== new Date(today).getMonth()) await page.getByRole('button', { name: 'Next month' }).click();
+  await page.getByRole('button', { name: due.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }), exact: true }).click();
   await save(page);
   await page.getByRole('button', { name: 'Add site' }).click();
   await dialog.getByLabel('Name').fill('North yard');

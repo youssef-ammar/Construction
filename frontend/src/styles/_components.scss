@@ -87,3 +87,12 @@ table.sources th[colspan] { text-align: center; border-inline: 1px solid var(--u
   .row-actions button.mat-mdc-icon-button mat-icon { flex: none; width: 20px; height: 20px; font-size: 20px; }
   .row-actions .act-label { display: inline; }
 }
+
+// The calendar has one more row than Material plans for (the "today" button): let it all grow.
+.mat-datepicker-content .mat-datepicker-content-container,
+.mat-datepicker-content .mat-datepicker-content-container .mat-calendar,
+mat-datepicker-content.mat-datepicker-content {
+  height: auto !important;
+  max-height: 95dvh;
+}
+.mat-datepicker-content .mat-calendar { padding-bottom: 8px; }

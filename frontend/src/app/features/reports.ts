@@ -1,3 +1,4 @@
+import { DateField } from '../shared/date-field';
 import { PagedList } from '../shared/paged-list';
 import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -46,7 +47,7 @@ export class ReportsView implements OnInit {
 }
 
 @Component({
-  imports: [...UI, RouterLink, DatePipe],
+  imports: [DateField, ...UI, RouterLink, DatePipe],
   template: `
     <app-page-header [heading]="(reportId() === 'new' ? 'report.new' : 'approvalType.daily_report') | translate">
       <a mat-button [routerLink]="['/projects', id(), 'reports']">{{ 'projects.reports' | translate }}</a>
@@ -62,7 +63,7 @@ export class ReportsView implements OnInit {
       <mat-card appearance="outlined" class="p-5">
         <!-- What a supervisor fills in every day comes first; the rest is under "More details". -->
         <form [formGroup]="form" class="form-grid">
-          <mat-form-field><mat-label>{{ 'report.date' | translate }}</mat-label><input matInput type="date" formControlName="reportDate" /></mat-form-field>
+          <app-date label="report.date" [clearable]="false" formControlName="reportDate" />
           <mat-form-field><mat-label>{{ 'report.workers' | translate }}</mat-label><input matInput type="number" min="0" formControlName="workersPresent" /></mat-form-field>
           <mat-form-field class="col-span-full"><mat-label>{{ 'report.performed' | translate }}</mat-label><textarea matInput rows="3" formControlName="workPerformed"></textarea></mat-form-field>
           <mat-form-field class="col-span-full"><mat-label>{{ 'report.problems' | translate }}</mat-label><textarea matInput rows="3" formControlName="problems"></textarea></mat-form-field>

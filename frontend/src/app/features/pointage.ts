@@ -1,3 +1,4 @@
+import { DateField } from '../shared/date-field';
 import { HttpClient } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -11,7 +12,7 @@ import { decimal } from './money';
 
 /** One date, one project: pick who is there from all the workers, then save. */
 @Component({
-  imports: [...UI, RouterLink],
+  imports: [DateField, ...UI, RouterLink],
   template: `
     <app-page-header [heading]="'nav.pointage' | translate" [subtitle]="'pointage.hint' | translate">
       @if (auth.can('employees.manage_salary')) { <a mat-button routerLink="/ouvriers"><mat-icon>engineering</mat-icon>{{ 'nav.ouvriers' | translate }}</a> }
@@ -19,7 +20,7 @@ import { decimal } from './money';
     <app-state [loading]="data.loading() && !data.data()" [error]="data.error()" (retry)="load()" />
     @if (data.data(); as d) {
       <div class="mb-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <label class="grid">{{ 'common.date' | translate }}<input class="rounded border p-3" type="date" [value]="d.date" (change)="choose($any($event.target).value, d.projectId)" /></label>
+        <app-date label="common.date" [clearable]="false" [value]="d.date" (valueChange)="choose($event, d.projectId)" />
         <label class="grid">{{ 'common.project' | translate }}
           <select class="rounded border p-3" (change)="choose(d.date, $any($event.target).value)">
             @for (p of d.projects; track p.id) { <option [value]="p.id" [selected]="p.id === d.projectId">{{ p.name }}</option> }

@@ -22,7 +22,7 @@
     "name": "Construction ERP"
   },
   "common": {
-    "save": "Save",
+    "today": "Today", "thisMonth": "This month", "clear": "Clear", "save": "Save",
     "cancel": "Cancel",
     "close": "Close",
     "create": "Create",

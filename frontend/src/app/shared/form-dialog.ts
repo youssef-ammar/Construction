@@ -1,8 +1,9 @@
 import { Component, inject, signal } from '@angular/core';
-import { FormControl, FormGroup, ValidatorFn } from '@angular/forms';
+import { FormControl, FormGroup, ValidatorFn, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
 import { firstValueFrom } from 'rxjs';
 import { NotifyService } from '../core/notify.service';
+import { DateField } from './date-field';
 import { UI } from './material';
 
 export interface Field {
@@ -30,7 +31,7 @@ export interface FormSpec {
 }
 
 @Component({
-  imports: [...UI],
+  imports: [...UI, DateField],
   template: `
     <h2 mat-dialog-title>{{ spec.title | translate }}</h2>
     <form [formGroup]="form" (ngSubmit)="submit()">
@@ -38,6 +39,9 @@ export interface FormSpec {
         <div class="form-grid">
           @for (f of spec.fields; track f.name) {
             @if (!f.showIf || f.showIf(form.getRawValue())) {
+            @if (f.type === 'date') {
+              <app-date [class.col-span-full]="f.wide" [label]="f.label" [formControlName]="f.name" [required]="needed(f)" [invalid]="wrong(f)" />
+            } @else {
             <mat-form-field [class.col-span-full]="f.wide">
               <mat-label>{{ f.label | translate }}</mat-label>
               @if (f.add; as add) {
@@ -59,6 +63,7 @@ export interface FormSpec {
               }
               <mat-error>{{ (form.controls[f.name]?.hasError('required') ? 'common.required' : 'common.invalid') | translate }}</mat-error>
             </mat-form-field>
+            }
             }
           }
         </div>
@@ -87,6 +92,15 @@ export class FormDialog {
 
   /** Options created while the dialog is open, by field. */
   private readonly created = signal<Record<string, { value: string; label: string; labelKey?: string }[]>>({});
+
+  needed(f: Field): boolean {
+    return this.form.controls[f.name]!.hasValidator(Validators.required);
+  }
+
+  wrong(f: Field): boolean {
+    const control = this.form.controls[f.name]!;
+    return control.touched && control.invalid;
+  }
 
   options(f: Field): NonNullable<Field['options']> {
     return [...(f.optionsFor?.(this.form.getRawValue()) ?? f.options ?? []), ...(this.created()[f.name] ?? [])];

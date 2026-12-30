@@ -1,3 +1,4 @@
+import { DateField } from '../shared/date-field';
 import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, inject, input, signal } from '@angular/core';
 import { Validators } from '@angular/forms';
@@ -66,10 +67,10 @@ interface Draft { employeeId: string; name: string; self: boolean; status: strin
 
 @Component({
   selector: 'app-attendance',
-  imports: [...UI],
+  imports: [DateField, ...UI],
   template: `
     <div class="filters">
-      <mat-form-field subscriptSizing="dynamic"><mat-label>{{ 'common.date' | translate }}</mat-label><input matInput type="date" #d [value]="date()" (change)="load(d.value)" /></mat-form-field>
+      <app-date label="common.date" [clearable]="false" [value]="date()" (valueChange)="load($event)" />
       @if (canRecord() && sheet.data()?.phases?.length) {
         <mat-form-field subscriptSizing="dynamic"><mat-label>{{ 'attendance.phase' | translate }}</mat-label>
           <mat-select [value]="phaseId()" (selectionChange)="phaseId.set($event.value)">
