@@ -1,3 +1,4 @@
+import { DateField } from '../shared/date-field';
 import { PagedList } from '../shared/paged-list';
 import { DatePipe } from '@angular/common';
 import { HttpClient } from '@angular/common/http';
@@ -101,7 +102,7 @@ export class TimePage {
 interface Line { projectId: string; taskId: string; phaseId: string | null; date: string; hours: number; overtimeHours: number }
 
 @Component({
-  imports: [...UI, RouterLink, DatePipe],
+  imports: [DateField, ...UI, RouterLink, DatePipe],
   template: `
     <app-page-header [heading]="'nav.mywork' | translate" />
     <app-state [loading]="work.loading() && !work.data()" [error]="work.error()" (retry)="work.load()" />
@@ -137,8 +138,7 @@ interface Line { projectId: string; taskId: string; phaseId: string | null; date
 
           <mat-card appearance="outlined" class="p-5">
             <h2 class="section">{{ 'timesheet.mine' | translate }}</h2>
-            <mat-form-field subscriptSizing="dynamic"><mat-label>{{ 'timesheet.week' | translate }}</mat-label>
-              <input matInput type="date" #week [value]="weekStart()" (change)="selectWeek(week.value)" /></mat-form-field>
+            <app-date label="timesheet.week" [clearable]="false" [value]="weekStart()" (valueChange)="selectWeek($event)" />
             @if (sheet(); as s) {
               <p><span class="badge" [attr.data-status]="s.status">{{ 'sheetStatus.' + s.status | translate }}</span> <span class="error-text">{{ s.rejectionReason }}</span></p>
             }

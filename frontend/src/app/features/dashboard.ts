@@ -1,3 +1,4 @@
+import { DateField } from '../shared/date-field';
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -26,7 +27,7 @@ const OUT_ICON = { SUPPLIERS: 'local_shipping', SUBCONTRACTORS: 'handyman', EMPL
 
 /** What came in, what went out and what cannot wait. Everything else has its own screen. */
 @Component({
-  imports: [...UI, RouterLink, DatePipe, MoneyPipe],
+  imports: [DateField, ...UI, RouterLink, DatePipe, MoneyPipe],
   template: `
     <app-page-header [heading]="'nav.dashboard' | translate" [subtitle]="(greeting | translate) + ' ' + (auth.me()?.firstName ?? '') + ' · ' + todayLabel()" />
 
@@ -38,8 +39,8 @@ const OUT_ICON = { SUPPLIERS: 'local_shipping', SUBCONTRACTORS: 'handyman', EMPL
           }
         </div>
         @if (preset() === 'CUSTOM') {
-          <mat-form-field><mat-label>{{ 'common.from' | translate }}</mat-label><input matInput type="date" #from [value]="period().from" [max]="period().to" (change)="between(from.value, period().to)" /></mat-form-field>
-          <mat-form-field><mat-label>{{ 'common.to' | translate }}</mat-label><input matInput type="date" #to [value]="period().to" [min]="period().from" (change)="between(period().from, to.value)" /></mat-form-field>
+          <app-date label="common.from" [clearable]="false" [value]="period().from" [max]="period().to" (valueChange)="between($event, period().to)" />
+          <app-date label="common.to" [clearable]="false" [value]="period().to" [min]="period().from" (valueChange)="between(period().from, $event)" />
         }
       </div>
       <app-state [loading]="money.loading() && !money.data()" [error]="money.error()" (retry)="money.load()" />

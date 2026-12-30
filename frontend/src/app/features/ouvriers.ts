@@ -1,3 +1,4 @@
+import { DateField } from '../shared/date-field';
 import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, inject, input, signal } from '@angular/core';
 import { Validators } from '@angular/forms';
@@ -59,7 +60,7 @@ export class OuvriersPage {
 
 /** The yellow card: one month, a line per day, what was worked and what was advanced. */
 @Component({
-  imports: [...UI, RouterLink, MoneyPipe],
+  imports: [DateField, ...UI, RouterLink, MoneyPipe],
   template: `
     <app-state [loading]="data.loading() && !data.data()" [error]="data.error()" (retry)="data.load()" />
     @if (data.data(); as f) {
@@ -68,7 +69,7 @@ export class OuvriersPage {
         <a mat-button [routerLink]="['/payroll', f.id]">{{ 'ouvriers.history' | translate }}</a>
       </app-page-header>
       <div class="mb-3 flex flex-wrap items-center gap-2">
-        <label>{{ 'ouvriers.month' | translate }} <input class="rounded border p-2" type="month" [value]="f.month" (change)="choose($any($event.target).value)" /></label>
+        <app-date class="w-56" label="ouvriers.month" [month]="true" [clearable]="false" [value]="f.month" (valueChange)="choose($event)" />
         <button mat-flat-button type="button" (click)="advance()"><mat-icon>payments</mat-icon>{{ 'ouvriers.addAdvance' | translate }}</button>
         <button mat-stroked-button type="button" (click)="bonus()"><mat-icon>star</mat-icon>{{ 'ouvriers.addBonus' | translate }}</button>
       </div>
