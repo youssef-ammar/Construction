@@ -25,6 +25,7 @@ export const routes: Routes = [
       { path: 'quick', canActivate: [permission('expenses.create')], loadComponent: () => import('./features/quick').then((m) => m.QuickPage) },
       { path: 'statistics', canActivate: [permission('payments.view')], loadComponent: () => import('./features/statistics').then((m) => m.StatisticsPage) },
       { path: 'categories', canActivate: [permission('expenses.view')], loadComponent: () => import('./features/categories').then((m) => m.CategoriesPage) },
+      { path: 'spending', canActivate: [permission('expenses.view')], loadComponent: () => import('./features/spending').then((m) => m.SpendingPage) },
       { path: 'finance', canActivate: [permission('expenses.view')], loadComponent: () => import('./features/money').then((m) => m.FinancePage) },
       { path: 'treasury', canActivate: [permission('payments.view')], loadComponent: () => import('./features/treasury').then((m) => m.TreasuryPage) },
       { path: 'payroll', canActivate: [permission('employees.manage_salary')], loadComponent: () => import('./features/payroll').then((m) => m.PayrollPage) },
