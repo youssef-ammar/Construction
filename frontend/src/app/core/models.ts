@@ -5,7 +5,7 @@ export interface Me {
   id: string; email: string; firstName: string; lastName: string; phone: string | null; language: string;
   hasAvatar: boolean; isPlatformAdmin: boolean;
   company: { id: string; name: string; currency: string; hasLogo: boolean };
-  roles: string[]; permissions: PermissionSummary;
+  roles: string[]; permissions: PermissionSummary; isOwner?: boolean;
   /** Set when the owner gave the user pages. */
   pages?: Pages | null;
 }

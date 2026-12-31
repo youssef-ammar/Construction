@@ -1,0 +1,15 @@
+# Wakes the free server each morning so that it sends the day's traite reminders.
+# A server that never sleeps does not need this. GitHub may start a schedule some minutes late.
+name: Morning reminder
+on:
+  schedule: [{ cron: "9 7 * * *" }] # 08:09 in Tunis
+  workflow_dispatch:
+permissions: {}
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wake the server
+        env:
+          HEALTH_URL: ${{ vars.API_HEALTH_URL || 'https://castello-dtk3.onrender.com/api/v1/health' }}
+        run: curl --fail --silent --show-error --retry 6 --retry-delay 30 --retry-all-errors --max-time 120 "$HEALTH_URL"

@@ -1,3 +1,4 @@
+import { PushService } from '../push/push';
 import { Body, Controller, Delete, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Prisma, PaymentMethod } from '@prisma/client';
@@ -89,7 +90,7 @@ export function account(worker: Worker, today: string) {
 
 @Injectable()
 export class PayrollService {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: Database, private readonly push: PushService) {}
 
   overview(actor: Actor) {
     return this.db.tenant(actor.companyId, async (tx) => {
@@ -163,8 +164,8 @@ export class PayrollService {
     });
   }
 
-  pay(actor: Actor, id: string, dto: WagePaymentDto, client: Client) {
-    return this.db.tenant(actor.companyId, async (tx) => {
+  async pay(actor: Actor, id: string, dto: WagePaymentDto, client: Client) {
+    const saved = await this.db.tenant(actor.companyId, async (tx) => {
       await this.notSelf(tx, actor, id);
       if (dto.date.slice(0, 10) > addDays(await companyToday(tx, actor.companyId), 1)) throw badRequest('FUTURE_DATE', 'The date is in the future');
       const row = await tx.payment.create({
@@ -172,8 +173,11 @@ export class PayrollService {
       });
       // Amounts stay out of the audit log, which more people can read than salaries.
       await audit(tx, actor, client, { action: 'payroll.pay', entityType: 'employee', entityId: id, after: { paymentId: row.id } });
-      return { id: row.id };
+      const worker = await tx.employee.findUniqueOrThrow({ where: { id } });
+      return { id: row.id, worker: fullName(worker) };
     });
+    this.push.money(actor, { direction: 'OUT', amount: dto.amount, party: saved.worker });
+    return { id: saved.id };
   }
 
   async cancel(actor: Actor, id: string, paymentId: string, dto: VoidDto, client: Client): Promise<void> {

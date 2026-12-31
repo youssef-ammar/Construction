@@ -17,6 +17,7 @@ import { Optional } from '../../common/validation';
 import { trim } from '../auth/dto';
 import { supplierFor } from '../suppliers/suppliers';
 import { companyCash, worksByProject, wages, paidOf, projectCash, statusOf } from './ledger';
+import { Moved, PushService } from '../push/push';
 import { postCharges } from './recurring';
 import { spending, sum, totalsBy } from './totals';
 import { categoryFor } from './categories';
@@ -124,7 +125,7 @@ const presentPayment = (p: Prisma.PaymentGetPayload<{ include: typeof PAYMENT }>
 
 @Injectable()
 export class MoneyService {
-  constructor(private readonly db: Database, private readonly files: Attachments) {}
+  constructor(private readonly db: Database, private readonly files: Attachments, private readonly push: PushService) {}
 
   summary(actor: Actor, projectId: string) {
     return this.db.tenant(actor.companyId, async (tx) => {
@@ -336,8 +337,9 @@ export class MoneyService {
     });
   }
 
-  saveExpense(actor: Actor, scope: Scope, id: string | null, dto: ExpenseDto, client: Client) {
-    return this.db.tenant(actor.companyId, async (tx) => {
+  async saveExpense(actor: Actor, scope: Scope, id: string | null, dto: ExpenseDto, client: Client) {
+    let moved: Moved | null = null;
+    const saved = await this.db.tenant(actor.companyId, async (tx) => {
       await this.check(tx, actor, scope, dto.date);
       if (dto.phaseId && !(scope && (await tx.projectPhase.count({ where: { id: dto.phaseId, projectId: scope } })))) {
         throw badRequest('INVALID_REFERENCE', 'Choose a phase of the project');
@@ -378,6 +380,7 @@ export class MoneyService {
               date: data.date, amount: dto.paidAmount, method: dto.method || null,
             },
           });
+          moved = { direction: 'OUT', amount: dto.paidAmount, party: data.payee, projectId: scope };
         }
         await audit(tx, actor, client, { action: 'expenses.create', entityType: 'expense', entityId: row.id, after: dto });
         return { id: row.id };
@@ -398,6 +401,8 @@ export class MoneyService {
       await audit(tx, actor, client, { action: 'expenses.update', entityType: 'expense', entityId: id, before: presentExpense(before), after: dto });
       return { id };
     });
+    if (moved) this.push.money(actor, moved);
+    return saved;
   }
 
   /** Cancels the expense and what was paid for it; a later payment needs the right to cancel payments. */
@@ -470,8 +475,9 @@ export class MoneyService {
     });
   }
 
-  addPayment(actor: Actor, scope: Scope, dto: PaymentDto, client: Client) {
-    return this.db.tenant(actor.companyId, async (tx) => {
+  async addPayment(actor: Actor, scope: Scope, dto: PaymentDto, client: Client) {
+    let moved: Moved | null = null;
+    const saved = await this.db.tenant(actor.companyId, async (tx) => {
       await this.check(tx, actor, scope, dto.date);
       if ([dto.expenseId, dto.invoiceId, dto.workItemId].filter(Boolean).length > 1) throw badRequest('INVALID_REFERENCE', 'A payment settles one thing');
       if (dto.method === 'TRAITE' && !dto.dueDate) throw badRequest('DUE_DATE_REQUIRED', 'Give the date the traite falls due');
@@ -517,8 +523,11 @@ export class MoneyService {
         },
       });
       await audit(tx, actor, client, { action: 'payments.create', entityType: 'payment', entityId: row.id, after: dto });
+      moved = { direction: out ? 'OUT' : 'IN', amount: dto.amount, party: dto.party, projectId: scope };
       return { id: row.id };
     });
+    if (moved) this.push.money(actor, moved);
+    return saved;
   }
 
   async voidPayment(actor: Actor, scope: Scope, id: string, dto: VoidDto, client: Client): Promise<void> {
