@@ -9,7 +9,7 @@ let boss: Session, neighbour: Session;
 let mine: string, theirs: string;
 
 /** What survives: who can sign in, what they may do, and what was done. */
-const KEPT = ['audit_logs', 'departments', 'password_reset_tokens', 'permission_overrides', 'refresh_tokens', 'role_permissions', 'roles', 'security_events', 'sessions', 'user_roles', 'users'];
+const KEPT = ['audit_logs', 'departments', 'password_reset_tokens', 'permission_overrides', 'push_subscriptions', 'refresh_tokens', 'role_permissions', 'roles', 'security_events', 'sessions', 'user_roles', 'users'];
 const today = todayIn('UTC');
 const count = async (table: string, company: string) =>
   (await h.owner.$queryRawUnsafe<{ n: number }[]>(`SELECT count(*)::int AS n FROM "${table}" WHERE company_id = '${company}'`))[0]!.n;
