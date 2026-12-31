@@ -204,6 +204,40 @@ export class MoneyService {
     return row;
   }
 
+  /**
+   * Every amount spent, one line each, so it can be added up by supplier, project, category or work:
+   * what was bought, paid or not, and the days workers were marked present.
+   */
+  spent(actor: Actor) {
+    return this.db.tenant(actor.companyId, async (tx) => {
+      await postCharges(tx, actor.companyId);
+      const { currency } = await tx.company.findUniqueOrThrow({ where: { id: actor.companyId } });
+      const ours = { project: { currency } };
+      const [expenses, days] = await Promise.all([
+        tx.expense.findMany({
+          where: { voidedAt: null, OR: [{ projectId: null }, ours] },
+          include: { project: true, workItem: true, supplier: true, customCategory: true },
+        }),
+        tx.attendance.findMany({ where: { cost: { gt: 0 }, ...ours }, include: { project: true, employee: true } }),
+      ]);
+      // A worker's name beside an amount is their salary.
+      const names = actor.access.can('employees.manage_salary');
+      const lines = [
+        ...expenses.map((e) => ({
+          date: toDay(e.date)!, amount: money(e.amount), category: e.category as string, categoryName: e.customCategory?.name ?? null,
+          supplier: e.supplier?.name ?? e.payee, projectId: e.projectId, project: e.project?.name ?? null,
+          workId: e.workItemId, work: e.workItem?.name ?? null, note: e.note,
+        })),
+        ...days.map((d) => ({
+          date: toDay(d.date)!, amount: money(d.cost!), category: 'LABOUR', categoryName: null,
+          supplier: names ? fullName(d.employee) : null, projectId: d.projectId, project: d.project.name,
+          workId: null, work: null, note: null,
+        })),
+      ];
+      return { currency, lines: lines.sort((a, b) => b.date.localeCompare(a.date)) };
+    });
+  }
+
   /** The projects a new entry can name, each with its works. */
   targets(actor: Actor) {
     return this.db.tenant(actor.companyId, async (tx) => {
@@ -706,6 +740,9 @@ export class CompanyMoneyController {
 
   @RequirePermission('expenses.create') @Get('targets')
   targets(@CurrentActor() a: Actor) { return this.money.targets(a); }
+
+  @RequirePermission('expenses.view') @Get('spending')
+  spending(@CurrentActor() a: Actor) { return this.money.spent(a); }
 
   @RequirePermission('payments.view') @Get('statistics')
   statistics(@CurrentActor() a: Actor) { return this.money.statistics(a); }

@@ -5,7 +5,7 @@ import { AuthService } from './auth.service';
 /** The pages an owner can give to a user, in the order a restricted user lands on them. */
 export const PAGES = [
   'quick', 'pointage', 'projects', 'categories', 'dashboard', 'finance',
-  'statistics', 'payroll', 'treasury', 'materials', 'clients', 'workforce',
+  'statistics', 'payroll', 'treasury', 'materials', 'clients', 'workforce', 'spending',
 ] as const;
 export type Page = (typeof PAGES)[number];
 /** Page -> whether amounts are shown there. */

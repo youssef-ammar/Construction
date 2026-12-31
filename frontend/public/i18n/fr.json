@@ -1,4 +1,5 @@
 {
+  "spending": {"hint": "Où va l’argent : achats (payés ou non) et journées des ouvriers.", "supplier": "Fournisseur", "project": "Projet", "category": "Catégorie", "work": "Tâche", "period": "Période", "all": "Depuis le début", "month": "Ce mois", "lastMonth": "Le mois dernier", "year": "Cette année", "custom": "Choisir les dates", "from": "Du", "to": "Au", "allProjects": "Tous les projets", "total": "Total dépensé", "noSupplier": "Sans fournisseur", "noWork": "Sans tâche", "empty": "Aucune dépense sur cette période."},
   "push": {"title": "Notifications", "enable": "Activer les notifications", "disable": "Désactiver sur cet appareil", "traites": "Traites à payer ou à encaisser", "money": "Argent ajouté ou sorti par les autres", "state": {"on": "Activées sur cet appareil.", "off": "Recevez un message sur ce téléphone, même quand l’application est fermée.", "blocked": "Les notifications sont bloquées. Autorisez-les dans les réglages du navigateur.", "install": "Sur iPhone : touchez Partager, puis « Sur l’écran d’accueil », et ouvrez l’application depuis son icône.", "unsupported": "Ce navigateur ne permet pas les notifications."}},
   "access": {"title": "Accès", "hint": "Choisissez les pages que cet utilisateur peut ouvrir. Il peut voir, ajouter et modifier. Supprimer et annuler restent réservés au propriétaire.", "page": "Page", "open": "Accès", "amounts": "Montants", "old": "Ce compte suit encore son ancien rôle. En enregistrant, seules les pages choisies ici restent ouvertes.", "custom": "Pages choisies"},
   "moneyTabs": {"summary": "Résumé", "expenses": "Dépenses", "invoices": "Factures", "payments": "Encaissements", "list": "Liste", "charges": "Charges fixes", "categories": "Catégories"},
@@ -61,7 +62,7 @@
     "to": "Au",
     "project": "Projet"
   },
-  "nav": { "groupSetup": "À préparer", "groupDaily": "Chaque jour", "ouvriers": "Ouvriers", "pointage": "Pointage", "statistics": "Statistiques", "quick": "Saisie rapide", "categories": "Catégories", "suppliers": "Fournisseurs", "finance": "Argent de l’entreprise", "treasury": "Traites et trésorerie", "payroll": "Paie des ouvriers", "materials": "Matériaux", "groupMoney": "Argent", "groupWork": "Espace de travail", "groupDelivery": "Chantiers", "groupPeople": "Équipes", "groupAdmin": "Administration",
+  "nav": { "spending": "Suivi des dépenses", "groupSetup": "À préparer", "groupDaily": "Chaque jour", "ouvriers": "Ouvriers", "pointage": "Pointage", "statistics": "Statistiques", "quick": "Saisie rapide", "categories": "Catégories", "suppliers": "Fournisseurs", "finance": "Argent de l’entreprise", "treasury": "Traites et trésorerie", "payroll": "Paie des ouvriers", "materials": "Matériaux", "groupMoney": "Argent", "groupWork": "Espace de travail", "groupDelivery": "Chantiers", "groupPeople": "Équipes", "groupAdmin": "Administration",
     "projects": "Projets",
     "users": "Utilisateurs",
     "roles": "Rôles et permissions",

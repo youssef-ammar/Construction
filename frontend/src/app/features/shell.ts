@@ -133,6 +133,7 @@ export class Shell {
       { path: '/pointage', group: 'nav.groupDaily', label: 'nav.pointage', icon: 'how_to_reg', show: !!me?.permissions.any.includes('attendance.create') },
       { path: '/dashboard', group: 'nav.groupWork', label: 'nav.dashboard', icon: 'dashboard', show: true },
       { path: '/finance', group: 'nav.groupMoney', label: 'nav.finance', icon: 'request_quote', show: this.auth.can('expenses.view') },
+      { path: '/spending', group: 'nav.groupMoney', label: 'nav.spending', icon: 'pie_chart', show: this.auth.can('expenses.view') },
       { path: '/statistics', group: 'nav.groupMoney', label: 'nav.statistics', icon: 'bar_chart', show: this.auth.can('payments.view') },
       { path: '/payroll', group: 'nav.groupMoney', label: 'nav.payroll', icon: 'payments', show: this.auth.can('employees.manage_salary') },
       { path: '/treasury', group: 'nav.groupMoney', label: 'nav.treasury', icon: 'account_balance', show: this.auth.can('payments.view') },

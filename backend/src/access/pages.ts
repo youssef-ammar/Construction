@@ -10,7 +10,7 @@ import type { Permission } from './catalog';
  */
 export const PAGES = [
   'projects', 'categories', 'quick', 'pointage', 'dashboard', 'finance',
-  'statistics', 'payroll', 'treasury', 'materials', 'clients', 'workforce',
+  'statistics', 'payroll', 'treasury', 'materials', 'clients', 'workforce', 'spending',
 ] as const;
 export type Page = (typeof PAGES)[number];
 /** Page -> whether amounts are shown there. A page that is absent is closed. */
@@ -29,6 +29,7 @@ const PERMISSIONS: Record<Page, string> = {
   materials: 'expenses.view materials.view materials.create materials.update materials.consume materials.transfer materials.adjust_stock',
   clients: 'projects.create projects.update',
   workforce: 'employees.view employees.create employees.update attendance.view',
+  spending: 'expenses.view projects.view_financials',
 };
 
 export function pagePermissions(pages: Pages): Permission[] {
@@ -51,6 +52,7 @@ export function readPages(stored: unknown): Pages | null {
 const ROUTES: [RegExp, Page[]][] = [
   [/^\/finance\/recent/, ['quick']],
   [/^\/finance\/statistics/, ['statistics']],
+  [/^\/finance\/spending/, ['spending']],
   [/^\/finance/, ['finance']],
   [/^\/treasury/, ['treasury']],
   [/^\/(overview|dashboard)/, ['dashboard']],
