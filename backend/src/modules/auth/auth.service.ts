@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import type { AccessTokenPayload } from '../../access/access.guard';
 import { loadAccess } from '../../access/load-access';
+import { OWNER_ROLE } from '../../access/role-templates';
 import { audit, securityEvent } from '../../common/audit';
 import { Database, Tx } from '../../common/database/database';
 import { badRequest, notFound, unauthorized } from '../../common/errors';
@@ -189,6 +190,7 @@ export class AuthService {
         isPlatformAdmin: user.isPlatformAdmin,
         company: { id: user.companyId, name: user.company.name, currency: user.company.currency, hasLogo: !!user.company.logoKey },
         roles: user.roles.map((r) => r.role.name),
+        isOwner: user.roles.some((r) => r.role.key === OWNER_ROLE),
         permissions: access.summary(),
         pages: access.pages,
       };

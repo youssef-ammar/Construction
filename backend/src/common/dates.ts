@@ -5,5 +5,5 @@ export const optionalDay = (value: string | null | undefined): Date | null | und
   value === undefined ? undefined : value ? fromDay(value) : null;
 export const addDays = (day: string, count: number): string => toDay(new Date(fromDay(day).getTime() + count * 86_400_000))!;
 /** "Today" depends on where the company works, not on the server. */
-export const todayIn = (timezone: string): string => new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
+export const todayIn = (timezone: string, now = new Date()): string => new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(now);
 export const isMonday = (day: string): boolean => fromDay(day).getUTCDay() === 1;

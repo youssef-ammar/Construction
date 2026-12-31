@@ -8,9 +8,10 @@ import { SecurityEvent, Session } from '../core/models';
 import { NotifyService } from '../core/notify.service';
 import { UI } from '../shared/material';
 import { PASSWORD_RULES } from './auth';
+import { Notifications } from './notifications';
 
 @Component({
-  imports: [...UI, DatePipe],
+  imports: [...UI, DatePipe, Notifications],
   template: `
     <app-page-header [heading]="'nav.profile' | translate" />
     <div class="grid gap-4 lg:grid-cols-2">
@@ -29,6 +30,8 @@ import { PASSWORD_RULES } from './auth';
           <div class="col-span-full"><button mat-flat-button [disabled]="profile.invalid">{{ 'common.save' | translate }}</button></div>
         </form>
       </mat-card>
+
+      <app-notifications />
 
       <mat-card appearance="outlined" class="p-5">
         <h2 class="section">{{ 'profile.security' | translate }}</h2>

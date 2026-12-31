@@ -73,6 +73,16 @@ deletes that company's projects, money, suppliers, clients and workers, and crea
 roles, departments, company settings and the audit log stay; other companies are not touched. It runs once per company: later deploys do
 nothing. Remove the variable afterwards. There is no undo inside the app: take a Neon backup first.
 
+## Notifications
+
+Users switch them on in their profile. There is nothing to configure: the server makes its signing keys
+itself and keeps them in the database. The site must be served over HTTPS.
+
+Traite reminders go out once a day, from 08:00 on the company's time zone (set it in Company settings).
+A free Render server sleeps, so `.github/workflows/morning.yml` wakes it each morning. If the API has
+another address, set the repository variable `API_HEALTH_URL`. A server that never sleeps, such as your
+own VPS with `deploy/`, needs no workflow.
+
 ## Backups and restore
 
 Until both secrets are set, the run is skipped. The schedule runs only from the default branch (`master`).

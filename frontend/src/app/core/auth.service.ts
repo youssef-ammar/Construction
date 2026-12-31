@@ -1,3 +1,4 @@
+import { PushService } from './push.service';
 import type { Page } from './pages';
 import { HttpClient, HttpContext, HttpContextToken } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
@@ -13,6 +14,7 @@ const anonymous = () => ({ context: new HttpContext().set(ANONYMOUS, true), head
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly http = inject(HttpClient);
+  private readonly push = inject(PushService);
   private readonly router = inject(Router);
   private readonly language = inject(LanguageService);
 
@@ -81,6 +83,7 @@ export class AuthService {
     const me = await firstValueFrom(this.http.get<Me>('/api/v1/auth/me'));
     this.me.set(me);
     this.language.use(me.language);
+    void this.push.refresh().catch(() => undefined);
   }
 
   /** Saved to the profile first: the profile's language is applied on every load. */
@@ -90,6 +93,8 @@ export class AuthService {
   }
 
   async logout(): Promise<void> {
+    // The next person to hold this phone must not receive this user's notifications.
+    await this.push.disable().catch(() => undefined);
     await firstValueFrom(this.http.post('/api/v1/auth/logout', {}, anonymous())).catch(() => undefined);
     this.expire();
   }

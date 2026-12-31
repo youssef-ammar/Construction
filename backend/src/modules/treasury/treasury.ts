@@ -1,3 +1,4 @@
+import { PushService } from '../push/push';
 import { Body, Controller, Get, HttpCode, Injectable, Param, ParseUUIDPipe, Patch, Post, Put, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { MoneyDue, Prisma } from '@prisma/client';
@@ -56,7 +57,7 @@ const present = (d: MoneyDue) => ({
 
 @Injectable()
 export class TreasuryService {
-  constructor(private readonly db: Database) {}
+  constructor(private readonly db: Database, private readonly push: PushService) {}
 
   /** What is in hand, what is coming, and the first day it is not enough. */
   forecast(actor: Actor, days = 30) {
@@ -164,8 +165,8 @@ export class TreasuryService {
   }
 
   /** Paid or received on `date`; `null` puts it back among what is still to come. */
-  settle(actor: Actor, id: string, date: string | null, client: Client) {
-    return this.db.tenant(actor.companyId, async (tx) => {
+  async settle(actor: Actor, id: string, date: string | null, client: Client) {
+    const due = await this.db.tenant(actor.companyId, async (tx) => {
       const due = await tx.moneyDue.findFirst({ where: { id } });
       if (!due) throw notFound();
       const { count } = await tx.moneyDue.updateMany({
@@ -186,7 +187,9 @@ export class TreasuryService {
         await tx.payment.updateMany({ where: { dueId: id, voidedAt: null }, data: { voidedAt: new Date(), voidReason: 'Not paid after all' } });
       }
       await audit(tx, actor, client, { action: date ? 'treasury.settle' : 'treasury.reopen', entityType: 'company', entityId: actor.companyId, after: { dueId: id, date } });
+      return due;
     });
+    if (date) this.push.money(actor, { direction: due.direction === 'PAY' ? 'OUT' : 'IN', amount: due.amount.toFixed(3), party: due.party });
   }
 
   /** The bill or invoice, locked, provided this much is still owed on it. */

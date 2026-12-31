@@ -30,6 +30,7 @@ export async function startHarness() {
 
   return {
     owner,
+    app,
     http,
     async company(name: string) {
       const { id } = await owner.company.create({ data: { name, currency: 'TND' } });
