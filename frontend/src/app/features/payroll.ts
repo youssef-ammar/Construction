@@ -248,7 +248,7 @@ export class PayrollPage {
             <div class="row">
               <div class="flex-1"><div class="row-title" [class.struck]="x.voided">{{ x.amount | money: w.currency }}</div>
                 <div class="muted text-xs">{{ format.day(x.date) }}@if (x.note) { · {{ x.note }} }@if (x.voided) { · {{ 'money.cancelled' | translate }}: {{ x.voidReason }} }</div></div>
-              @if (!x.voided) { <button mat-icon-button type="button" (click)="cancel(x.id)" [attr.aria-label]="'money.cancelEntry' | translate" [matTooltip]="'money.cancelEntry' | translate"><mat-icon>block</mat-icon></button> }
+              @if (!x.voided) { @if (auth.mayUndo()) { <button mat-icon-button type="button" (click)="cancel(x.id)" [attr.aria-label]="'money.cancelEntry' | translate" [matTooltip]="'money.cancelEntry' | translate"><mat-icon>block</mat-icon></button> } }
             </div>
           } @empty { <app-empty icon="payments" /> }
         </mat-card>

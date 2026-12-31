@@ -158,7 +158,7 @@ export class WorkforcePage {
         <h2 class="section">{{ 'employees.certifications' | translate }}</h2>
         @for (c of e.certifications; track c.id) {
           <div class="row"><span class="flex-1">{{ c.name }} <span class="muted">{{ c.issuer }}</span></span><span class="muted text-sm">{{ c.expiresOn }}</span>
-            @if (auth.can('employees.update')) { <button mat-icon-button type="button" (click)="removeCertification(c.id)" [attr.aria-label]="'common.remove' | translate"><mat-icon>close</mat-icon></button> }</div>
+            @if (auth.can('employees.update')) { @if (auth.mayUndo()) { <button mat-icon-button type="button" (click)="removeCertification(c.id)" [attr.aria-label]="'common.remove' | translate"><mat-icon>close</mat-icon></button> } }</div>
         } @empty { <app-empty icon="workspace_premium" /> }
         @if (auth.can('employees.update')) { <button mat-button type="button" (click)="addCertification()">{{ 'employees.addCertification' | translate }}</button> }
       </mat-card>

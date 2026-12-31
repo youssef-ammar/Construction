@@ -48,33 +48,21 @@ test('owner sets up a project and invites its manager', async ({ page }) => {
   await page.waitForTimeout(400);
   await shot(page, '5-user-dialog');
   await dialog.getByRole('button', { name: 'Save' }).click();
+  // The new account opens straight on its pages.
+  await dialog.getByRole('switch', { name: 'Access · Projects' }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
   await expect(page.getByRole('cell', { name: /paula@e2e.test/ })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Projects', exact: true }).click();
-  await page.getByRole('link', { name: 'Harbour Tower' }).click();
-  await page.getByRole('button', { name: 'Access' }).click();
-  await page.getByRole('button', { name: 'Add member' }).click();
-  await dialog.getByLabel('User').click();
-  await page.getByRole('option', { name: /Paula Manager/ }).click();
-  await dialog.getByLabel('Project role').click();
-  await page.getByRole('option', { name: 'Project Manager' }).click();
-  await dialog.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('paula@e2e.test')).toBeVisible();
-
-  for (const [link, heading] of [['Roles & permissions', 'Roles & permissions'], ['Company', 'Company settings'], ['Audit log', 'Audit log'], ['Companies', 'Companies']]) {
+  for (const [link, heading] of [['Company', 'Company settings'], ['Audit log', 'Audit log'], ['Companies', 'Companies']]) {
     await page.getByRole('link', { name: link!, exact: true }).first().click();
     await expect(page.getByRole('heading', { name: heading! })).toBeVisible();
     await expect(page.getByRole('progressbar')).toHaveCount(0);
   }
-  await page.getByRole('link', { name: 'Roles & permissions' }).first().click();
-  await page.getByRole('button', { name: 'View permissions' }).first().click();
-  await page.waitForTimeout(400); // let the dialog animation finish before the screenshot
-  await shot(page, '2-role-matrix');
-  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   expect(problems).toEqual([]);
 });
 
-test('the invited manager sees only the assigned project', async ({ page }) => {
+test('the invited user sees only the chosen pages', async ({ page }) => {
   const outbox = readFileSync(join(process.env['E2E_STORAGE']!, 'outbox.log'), 'utf8').trim().split('\n');
   const mail = JSON.parse(outbox.findLast((line) => line.includes('paula@e2e.test'))!) as { text: string };
   await page.goto(/http\S+reset-password#token=[\w-]+/.exec(mail.text)![0]);
@@ -85,9 +73,9 @@ test('the invited manager sees only the assigned project', async ({ page }) => {
   await signIn(page, 'paula@e2e.test');
   await page.getByRole('link', { name: 'Projects', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Harbour Tower' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Hill School' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Hill School' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Users', exact: true })).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'New project' })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Traites', exact: false })).toHaveCount(0);
   await page.goto('/users');
   await expect(page).toHaveURL(/\/projects$/);
 });

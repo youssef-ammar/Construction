@@ -1,6 +1,7 @@
 import { Transform, Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayUnique, IsArray, IsEmail, IsIn, IsString, IsUUID, Length, MaxLength, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsArray, IsBoolean, IsEmail, IsIn, IsString, IsUUID, Length, MaxLength, ValidateIf, ValidateNested } from 'class-validator';
 import { PERMISSIONS, Permission } from '../../access/catalog';
+import { PAGES, Page } from '../../access/pages';
 import { PageQuery } from '../../common/pagination';
 import { LANGUAGES, normalizeEmail, trim } from '../auth/dto';
 import { Optional } from '../../common/validation';
@@ -33,4 +34,11 @@ export class OverrideDto {
 }
 export class SetOverridesDto {
   @IsArray() @ArrayMaxSize(200) @ValidateNested({ each: true }) @Type(() => OverrideDto) overrides: OverrideDto[];
+}
+export class PageAccessDto {
+  @IsIn(PAGES) page: Page;
+  @IsBoolean() amounts: boolean;
+}
+export class SetAccessDto {
+  @IsArray() @ArrayMaxSize(PAGES.length) @ArrayUnique((p: PageAccessDto) => p.page) @ValidateNested({ each: true }) @Type(() => PageAccessDto) pages: PageAccessDto[];
 }

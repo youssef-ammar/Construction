@@ -77,6 +77,7 @@ export class CommandPalette {
 
   /** The server only returns projects the caller may see. */
   private async search(q: string): Promise<void> {
+    if (!this.pages.some((p) => p.path === '/projects')) return;
     const ticket = ++this.ticket;
     try {
       const page = await firstValueFrom(

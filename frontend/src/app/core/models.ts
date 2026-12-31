@@ -1,3 +1,4 @@
+import type { Pages } from './pages';
 export interface Page<T> { items: T[]; total: number; page: number; pageSize: number }
 export interface PermissionSummary { company: string[]; projects: Record<string, string[]>; any: string[] }
 export interface Me {
@@ -5,6 +6,8 @@ export interface Me {
   hasAvatar: boolean; isPlatformAdmin: boolean;
   company: { id: string; name: string; currency: string; hasLogo: boolean };
   roles: string[]; permissions: PermissionSummary;
+  /** Set when the owner gave the user pages. */
+  pages?: Pages | null;
 }
 export interface OwnCompany { id: string; name: string; currency: string; current: boolean }
 export interface Session { id: string; ip: string | null; userAgent: string | null; createdAt: string; lastUsedAt: string; current: boolean }
@@ -12,6 +15,7 @@ export interface SecurityEvent { id: string; type: string; email?: string | null
 export interface AuditEntry { id: string; action: string; entityType: string; entityId: string | null; actorName: string | null; before: unknown; after: unknown; ip: string | null; createdAt: string }
 export interface Ref { id: string; name: string }
 export interface User {
+  restricted?: boolean;
   id: string; email: string; firstName: string; lastName: string; phone: string | null; language: string;
   status: 'ACTIVE' | 'DISABLED'; department: Ref | null; roles: (Ref & { key: string })[]; lastLoginAt: string | null;
 }

@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { pageGuard } from './core/pages';
 import { permission, platformAdmin, signedIn, start } from './core/guards';
 
 const auth = () => import('./features/auth').then((m) => m.AuthPage);
@@ -13,6 +14,7 @@ export const routes: Routes = [
   {
     path: '',
     canActivate: [signedIn],
+    canActivateChild: [pageGuard],
     loadComponent: () => import('./features/shell').then((m) => m.Shell),
     children: [
       { path: '', pathMatch: 'full', canActivate: [start], children: [] },
@@ -41,7 +43,7 @@ export const routes: Routes = [
       { path: 'projects/:id', loadComponent: () => import('./features/projects').then((m) => m.ProjectPage) },
       { path: 'projects/:id/:tab', loadComponent: () => import('./features/projects').then((m) => m.ProjectPage) },
       { path: 'users', canActivate: [permission('users.view')], loadComponent: () => import('./features/users').then((m) => m.UsersPage) },
-      { path: 'roles', canActivate: [permission('roles.view')], loadComponent: () => import('./features/roles').then((m) => m.RolesPage) },
+      { path: 'roles', pathMatch: 'full', redirectTo: 'users' },
       { path: 'company', canActivate: [permission('company.view')], loadComponent: () => admin().then((m) => m.CompanyPage) },
       { path: 'audit', canActivate: [permission('audit.view')], loadComponent: () => admin().then((m) => m.AuditPage) },
       { path: 'platform', canActivate: [platformAdmin], loadComponent: () => admin().then((m) => m.PlatformPage) },

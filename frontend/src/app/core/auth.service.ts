@@ -1,3 +1,4 @@
+import type { Page } from './pages';
 import { HttpClient, HttpContext, HttpContextToken } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
@@ -28,6 +29,17 @@ export class AuthService {
   }
 
   /** UI hint only. The API enforces every permission itself. */
+  /** Whether the owner's choice of pages lets this one be opened. */
+  opens(page: Page): boolean {
+    const pages = this.me()?.pages;
+    return !pages || page in pages;
+  }
+
+  /** Deleting and cancelling are not part of what pages give. */
+  mayUndo(): boolean {
+    return !this.me()?.pages;
+  }
+
   can(permission: string, projectId?: string): boolean {
     const p = this.me()?.permissions;
     if (!p) return false;

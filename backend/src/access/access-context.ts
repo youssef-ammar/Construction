@@ -1,3 +1,4 @@
+import type { Pages } from './pages';
 import { PERMISSIONS, Permission, isCompanyOnly } from './catalog';
 
 export interface Override {
@@ -10,6 +11,8 @@ export interface Grants {
   company: Iterable<Permission>;
   projects: ReadonlyMap<string, ReadonlySet<Permission>>;
   overrides: readonly Override[];
+  /** Set when the user was given pages instead of roles. */
+  pages?: Pages | null;
 }
 
 export type ProjectScope = { all: true; except: string[] } | { all: false; ids: string[] };
@@ -18,7 +21,10 @@ export type ProjectScope = { all: true; except: string[] } | { all: false; ids: 
 export class AccessContext {
   private readonly company: ReadonlySet<Permission>;
 
+  readonly pages: Pages | null;
+
   constructor(private readonly grants: Grants) {
+    this.pages = grants.pages ?? null;
     this.company = new Set(grants.company);
   }
 

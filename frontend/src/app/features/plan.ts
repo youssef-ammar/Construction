@@ -45,7 +45,7 @@ const req = [Validators.required];
             @if (can('daily_reports.create') && !ph.pending.length) { <button mat-button type="button" (click)="propose(ph)">{{ 'plan.propose' | translate }}</button> }
             @if (can('projects.update')) {
               <button mat-icon-button type="button" (click)="phase(ph)" [attr.aria-label]="'common.edit' | translate"><mat-icon>edit</mat-icon></button>
-              <button mat-icon-button type="button" (click)="removePhase(ph)" [attr.aria-label]="'common.delete' | translate"><mat-icon>delete</mat-icon></button>
+              @if (auth.mayUndo()) { <button mat-icon-button type="button" (click)="removePhase(ph)" [attr.aria-label]="'common.delete' | translate"><mat-icon>delete</mat-icon></button> }
             }
           </div>
         } @empty { <app-empty icon="flag" /> }
@@ -81,7 +81,7 @@ const req = [Validators.required];
 export class PlanView implements OnInit {
   readonly projectId = input.required<string>();
   readonly currency = input.required<string>();
-  private readonly auth = inject(AuthService);
+  readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly form = formOpener();
   private readonly act = actor();

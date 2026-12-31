@@ -367,3 +367,26 @@ describe('the list of traites', () => {
     expect(rows.find((d) => d.id === id)).toMatchObject({ amount: '650.000', bank: 'Other Bank' });
   });
 });
+
+describe('access by pages', () => {
+  it('opens only the pages given, hides amounts there and leaves removing to the owner', async () => {
+    const id = (await rival.post('/users', { email: 'clerk@rivalworks.test', firstName: 'Ca', lastName: 'Clerk', roleIds: [] }).expect(201)).body.id as string;
+    const passwordHash = (await h.owner.user.findFirstOrThrow({ where: { email: 'boss@rivalworks.test' } })).passwordHash;
+    await h.owner.user.update({ where: { id }, data: { passwordHash } });
+    await rival.put(`/users/${id}/access`, { pages: [{ page: 'treasury', amounts: false }] }).expect(204);
+    const clerk = await h.login('clerk@rivalworks.test');
+
+    expect((await clerk.get('/auth/me').expect(200)).body.pages).toEqual({ treasury: false });
+    const { register } = (await clerk.get('/treasury').expect(200)).body as { register: { id: string; amount: string }[] };
+    expect(register.length).toBeGreaterThan(0);
+    expect(register.every((d) => d.amount === '•••')).toBe(true);
+    await clerk.post(`/treasury/dues/${register[0]!.id}/cancel`, { reason: 'x' }).expect(403);
+    await clerk.get('/payroll').expect(403);
+    await clerk.get(`/users/${id}/access`).expect(403);
+
+    await rival.put(`/users/${id}/access`, { pages: [{ page: 'treasury', amounts: true }] }).expect(204);
+    expect((await clerk.get('/treasury').expect(200)).body.register[0].amount).toMatch(/^\d+\.\d{3}$/);
+    await rival.put(`/users/${id}/access`, { pages: [] }).expect(204);
+    await clerk.get('/treasury').expect(403);
+  });
+});

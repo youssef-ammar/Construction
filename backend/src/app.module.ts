@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { Controller, DynamicModule, Get, Module } from '@nestjs/common';
-import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { LoggerModule } from 'nestjs-pino';
 import { AccessGuard } from './access/access.guard';
+import { AmountsInterceptor } from './access/pages';
 import { Public } from './access/decorators';
 import { CONFIG, Config } from './common/config';
 import { Database } from './common/database/database';
@@ -73,6 +74,7 @@ export class AppModule {
         { provide: CONFIG, useValue: config },
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: APP_GUARD, useClass: AccessGuard },
+        { provide: APP_INTERCEPTOR, useClass: AmountsInterceptor },
         { provide: APP_FILTER, useClass: ErrorFilter },
         Database, Mailer, Storage, PasswordLinks,
         AuthService, OwnCompanies, UsersService, RolesService, CompanyService, ProjectsService, PlatformService,
