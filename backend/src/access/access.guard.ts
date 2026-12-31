@@ -28,6 +28,10 @@ export class AccessGuard implements CanActivate {
     const actor = await this.authenticate(request);
     request.actor = actor;
 
+    // With pages, taking things away stays with the owner. One's own account is not concerned.
+    const removes = request.method === 'DELETE' || /\/(cancel|stop|archive)$/.test(request.path);
+    if (actor.access.pages && removes && !/\/auth\//.test(request.path)) throw forbidden();
+
     if (rule.kind === 'authenticated') return true;
     if (rule.kind === 'platform') {
       if (!actor.isPlatformAdmin) throw forbidden();

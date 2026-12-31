@@ -10,7 +10,7 @@ import { ReportsView } from './reports';
 import { TasksView } from './tasks';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../core/auth.service';
-import { Member, MemberOptions, PROJECT_STATUSES, Project, ProjectStatus } from '../core/models';
+import { PROJECT_STATUSES, Project, ProjectStatus } from '../core/models';
 import { NotifyService } from '../core/notify.service';
 import { MoneyPipe } from '../shared/money.pipe';
 import { Field, FormSpec, formOpener } from '../shared/form-dialog';
@@ -154,34 +154,15 @@ export class ProjectsPage {
             </div>
           </div>
           <div class="flex flex-wrap gap-2">
-            @if (auth.can('projects.assign', p.id)) {
-              <button mat-stroked-button type="button" [attr.aria-expanded]="access()" (click)="access.set(!access())"><mat-icon>group</mat-icon>{{ 'projects.access' | translate }}</button>
-            }
             @if (auth.can('projects.update', p.id) && !p.archived) {
               <button mat-stroked-button type="button" (click)="edit(p)"><mat-icon>edit</mat-icon>{{ 'common.edit' | translate }}</button>
             }
             @if (auth.can('projects.delete', p.id)) {
-              <button mat-stroked-button type="button" (click)="archive(p)"><mat-icon>{{ p.archived ? 'unarchive' : 'archive' }}</mat-icon>{{ (p.archived ? 'projects.restore' : 'projects.archive') | translate }}</button>
+              @if (auth.mayUndo()) { <button mat-stroked-button type="button" (click)="archive(p)"><mat-icon>{{ p.archived ? 'unarchive' : 'archive' }}</mat-icon>{{ (p.archived ? 'projects.restore' : 'projects.archive') | translate }}</button> }
             }
           </div>
         </div>
       </header>
-      @if (access()) {
-          <mat-card appearance="outlined" class="mb-5 p-5">
-            @if (auth.can('projects.assign', p.id)) {
-              <div class="mb-2 flex justify-end"><button mat-flat-button type="button" (click)="addMember(p)"><mat-icon>person_add</mat-icon>{{ 'projects.addMember' | translate }}</button></div>
-            }
-            @for (m of members(); track m.id) {
-              <div class="row">
-                <div class="person flex-1"><app-avatar [name]="m.name" /><div class="min-w-0"><div class="row-title">{{ m.name }}</div><div class="muted truncate text-sm" dir="ltr">{{ m.email }}</div></div></div>
-                <span class="badge">{{ m.roleName }}</span>
-                @if (auth.can('projects.assign', p.id) && m.userId !== auth.me()?.id) {
-                  <button mat-icon-button type="button" (click)="removeMember(p, m)" [attr.aria-label]="'common.remove' | translate"><mat-icon>person_remove</mat-icon></button>
-                }
-              </div>
-            } @empty { <app-empty icon="group" /> }
-          </mat-card>
-      }
       <nav mat-tab-nav-bar [tabPanel]="panel" class="mb-5">
         @for (t of tabs(p.id); track t) {
           <a mat-tab-link [routerLink]="['/projects', p.id, t]" routerLinkActive #rla="routerLinkActive" [active]="rla.isActive">{{ 'projects.' + t | translate }}</a>
@@ -227,11 +208,9 @@ export class ProjectPage implements OnInit {
   private readonly notify = inject(NotifyService);
   private readonly form = formOpener();
   private readonly confirm = confirmer();
-  readonly access = signal(false);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   readonly project = signal<Project | null>(null);
-  readonly members = signal<Member[]>([]);
   readonly error = signal<unknown>(null);
 
   ngOnInit(): void {
@@ -246,7 +225,6 @@ export class ProjectPage implements OnInit {
     this.error.set(null);
     try {
       this.project.set(await firstValueFrom(this.http.get<Project>(this.url())));
-      this.members.set(await firstValueFrom(this.http.get<Member[]>(`${this.url()}/members`)));
     } catch (e) {
       this.error.set(e);
     }
@@ -266,29 +244,6 @@ export class ProjectPage implements OnInit {
   async archive(p: Project): Promise<void> {
     if (!p.archived && !(await this.confirm('projects.archiveAsk'))) return;
     await this.run(() => firstValueFrom(this.http.post(`${this.url()}/${p.archived ? 'restore' : 'archive'}`, {})));
-  }
-
-  async addMember(p: Project): Promise<void> {
-    try {
-      const options = await firstValueFrom(this.http.get<MemberOptions>(`${this.url()}/member-options`));
-      const saved = await this.form({
-        title: 'projects.addMember',
-        fields: [
-          { name: 'userId', label: 'projects.user', type: 'select', validators: [Validators.required], wide: true,
-            options: options.users.map((u) => ({ value: u.id, label: `${u.name} (${u.email})` })) },
-          { name: 'roleId', label: 'projects.role', type: 'select', validators: [Validators.required], wide: true,
-            options: options.roles.map((r) => ({ value: r.id, label: r.name })) },
-        ],
-        save: (v) => firstValueFrom(this.http.post(`${this.url()}/members`, v)),
-      });
-      if (saved) await this.load();
-    } catch (e) {
-      this.notify.error(e);
-    }
-  }
-
-  async removeMember(_p: Project, m: Member): Promise<void> {
-    await this.run(() => firstValueFrom(this.http.delete(`${this.url()}/members/${m.id}`)));
   }
 
   /** Only the sections this user may open. */

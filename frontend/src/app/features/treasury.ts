@@ -69,7 +69,7 @@ const url = '/api/v1/treasury';
                         @if (d.settledOn) { <button mat-icon-button type="button" (click)="reopen(d)" [attr.aria-label]="'treasury.undo' | translate"><mat-icon>undo</mat-icon></button> }
                         @else {
                           <button mat-stroked-button type="button" (click)="settle(d)">{{ 'treasury.paid' | translate }}</button>
-                          <button mat-icon-button type="button" (click)="cancel(d)" [attr.aria-label]="'money.cancelEntry' | translate"><mat-icon>block</mat-icon></button>
+                          @if (auth.mayUndo()) { <button mat-icon-button type="button" (click)="cancel(d)" [attr.aria-label]="'money.cancelEntry' | translate"><mat-icon>block</mat-icon></button> }
                         }
                       }
                     </td>
@@ -140,7 +140,7 @@ const url = '/api/v1/treasury';
             <div class="flex w-40 justify-end gap-1">
               @if (e.due && canEdit) {
                 <button mat-stroked-button type="button" (click)="settle(e.due)">{{ (e.direction === 'PAY' ? 'treasury.paid' : 'treasury.received') | translate }}</button>
-                <button mat-icon-button type="button" (click)="cancel(e.due)" [attr.aria-label]="'money.cancelEntry' | translate" [matTooltip]="'money.cancelEntry' | translate"><mat-icon>block</mat-icon></button>
+                @if (auth.mayUndo()) { <button mat-icon-button type="button" (click)="cancel(e.due)" [attr.aria-label]="'money.cancelEntry' | translate" [matTooltip]="'money.cancelEntry' | translate"><mat-icon>block</mat-icon></button> }
               }
             </div>
           </div>
@@ -160,7 +160,7 @@ const url = '/api/v1/treasury';
                   <b [class.in]="d.direction === 'RECEIVE'">{{ d.amount | money: t.currency }}</b>
                   @if (canEdit) {
                     @if (d.settledOn) { <button mat-icon-button type="button" (click)="reopen(d)" [attr.aria-label]="'treasury.undo' | translate" [matTooltip]="'treasury.undo' | translate"><mat-icon>undo</mat-icon></button> }
-                    @else { <button mat-icon-button type="button" (click)="cancel(d)" [attr.aria-label]="'money.cancelEntry' | translate" [matTooltip]="'money.cancelEntry' | translate"><mat-icon>block</mat-icon></button> }
+                    @else { @if (auth.mayUndo()) { <button mat-icon-button type="button" (click)="cancel(d)" [attr.aria-label]="'money.cancelEntry' | translate" [matTooltip]="'money.cancelEntry' | translate"><mat-icon>block</mat-icon></button> } }
                   }
                 </div>
               } @empty { <app-empty icon="receipt_long" /> }
@@ -171,6 +171,7 @@ const url = '/api/v1/treasury';
     }`,
 })
 export class TreasuryPage {
+  readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly form = formOpener();
   readonly canEdit = inject(AuthService).can('payments.create');

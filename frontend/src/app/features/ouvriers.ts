@@ -1,3 +1,4 @@
+import { AuthService } from '../core/auth.service';
 import { DateField } from '../shared/date-field';
 import { HttpClient } from '@angular/common/http';
 import { Component, OnInit, inject, input, signal } from '@angular/core';
@@ -69,13 +70,14 @@ export function ouvrierForm(http: HttpClient, done: (saved: { id: string; name: 
         @for (b of f.bonuses; track b.id) {
           <div class="flex items-center justify-between text-sm">
             <span>{{ b.date }} · {{ b.amount | money: f.currency }}@if (b.note) { · {{ b.note }} }</span>
-            <button mat-icon-button type="button" (click)="cancelBonus(b.id)" [attr.aria-label]="'money.cancelEntry' | translate"><mat-icon>close</mat-icon></button>
+            @if (auth.mayUndo()) { <button mat-icon-button type="button" (click)="cancelBonus(b.id)" [attr.aria-label]="'money.cancelEntry' | translate"><mat-icon>close</mat-icon></button> }
           </div>
         }
       </mat-card>
     }`,
 })
 export class FichePage implements OnInit {
+  readonly auth = inject(AuthService);
   readonly employeeId = input.required<string>();
   private readonly http = inject(HttpClient);
   private readonly form = formOpener();

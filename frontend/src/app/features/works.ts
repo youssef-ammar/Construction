@@ -143,9 +143,9 @@ export class WorksView implements OnInit {
   }
 
   /** How much of the amount is done, or paid. */
-  share(cases: WorkCases, what: 'executed' | 'paid'): number {
+  share(cases: WorkCases, what: 'executed' | 'paid'): number | string {
     const part = milli(cases.executedPaid) + milli(what === 'executed' ? cases.executedUnpaid : cases.advance);
-    return Math.round((part / milli(cases.total)) * 100);
+    return Number.isNaN(part) ? '•••' : Math.round((part / milli(cases.total)) * 100);
   }
 
   received(w: Works): string {

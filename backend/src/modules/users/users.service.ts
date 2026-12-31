@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 import { isCompanyOnly, isPermission } from '../../access/catalog';
 import { loadAccess } from '../../access/load-access';
+import { pagePermissions, readPages } from '../../access/pages';
 import { OWNER_ROLE } from '../../access/role-templates';
 import { audit, securityEvent } from '../../common/audit';
 import { Database, Tx } from '../../common/database/database';
@@ -10,7 +11,7 @@ import { Page, paging, sortField } from '../../common/pagination';
 import type { Actor, Client } from '../../common/request';
 import { PasswordLinks } from '../auth/password-reset';
 import { hashPassword, randomToken } from '../auth/passwords';
-import { CreateUserDto, OverrideDto, SetOverridesDto, UpdateUserDto, UserQuery } from './dto';
+import { CreateUserDto, OverrideDto, SetAccessDto, SetOverridesDto, UpdateUserDto, UserQuery } from './dto';
 
 const WITH_ROLES = { roles: { include: { role: true } }, department: true } satisfies Prisma.UserInclude;
 type UserRow = Prisma.UserGetPayload<{ include: typeof WITH_ROLES }>;
@@ -27,6 +28,7 @@ const present = (u: UserRow) => ({
   department: u.department ? { id: u.department.id, name: u.department.name } : null,
   roles: u.roles.map((r) => ({ id: r.role.id, key: r.role.key, name: r.role.name })),
   lastLoginAt: u.lastLoginAt,
+  restricted: readPages(u.pages) !== null,
   createdAt: u.createdAt,
 });
 
@@ -161,6 +163,24 @@ export class UsersService {
         })),
       });
       await audit(tx, actor, client, { action: 'permissions.set_overrides', entityType: 'user', entityId: id, before: { overrides: before }, after: { overrides: dto.overrides } });
+    });
+  }
+
+  access(actor: Actor, id: string) {
+    return this.db.tenant(actor.companyId, async (tx) => {
+      const user = await this.find(tx, id);
+      return { owner: user.roles.some((r) => r.role.key === OWNER_ROLE), pages: readPages(user.pages) };
+    });
+  }
+
+  async setAccess(actor: Actor, id: string, dto: SetAccessDto, client: Client): Promise<void> {
+    await this.db.tenant(actor.companyId, async (tx) => {
+      const user = await this.assertManageable(tx, actor, id);
+      if (user.roles.some((r) => r.role.key === OWNER_ROLE)) throw conflict('OWNER_PROTECTED', 'Company owners cannot be restricted');
+      const pages = Object.fromEntries(dto.pages.map((p) => [p.page, p.amounts]));
+      if (!pagePermissions(pages).every((p) => actor.access.holdsEverywhere(p))) throw forbidden('ESCALATION', 'You cannot give access you do not hold');
+      await tx.user.update({ where: { id }, data: { pages } });
+      await audit(tx, actor, client, { action: 'permissions.set_access', entityType: 'user', entityId: id, before: { pages: readPages(user.pages) }, after: { pages } });
     });
   }
 

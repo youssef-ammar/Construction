@@ -85,7 +85,7 @@ export class FormDialog {
     Object.fromEntries(
       this.spec.fields.map((f) => [
         f.name,
-        new FormControl<string | string[]>(f.value ?? (f.type === 'multiselect' ? [] : ''), { nonNullable: true, validators: f.validators ?? [] }),
+        new FormControl<string | string[]>((f.value === '•••' ? '' : f.value) ?? (f.type === 'multiselect' ? [] : ''), { nonNullable: true, validators: f.validators ?? [] }),
       ]),
     ),
   );

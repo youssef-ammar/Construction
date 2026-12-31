@@ -177,6 +177,7 @@ export class AuthService {
         where: { id: actor.id },
         include: { company: true, roles: { include: { role: true } } },
       });
+      const access = await loadAccess(tx, user.id);
       return {
         id: user.id,
         email: user.email,
@@ -188,7 +189,8 @@ export class AuthService {
         isPlatformAdmin: user.isPlatformAdmin,
         company: { id: user.companyId, name: user.company.name, currency: user.company.currency, hasLogo: !!user.company.logoKey },
         roles: user.roles.map((r) => r.role.name),
-        permissions: (await loadAccess(tx, user.id)).summary(),
+        permissions: access.summary(),
+        pages: access.pages,
       };
     });
   }

@@ -42,8 +42,8 @@ interface Target { id: string; name: string; works: { id: string; name: string }
 
     <div class="mb-3 mt-8 flex flex-wrap items-center justify-between gap-2">
       <h2 class="section m-0">{{ 'quick.recent' | translate }}</h2>
-      @if (auth.can('payments.view')) { <a mat-button routerLink="/statistics"><mat-icon>bar_chart</mat-icon>{{ 'nav.statistics' | translate }}</a> }
-      <a mat-button routerLink="/categories"><mat-icon>category</mat-icon>{{ 'categories.title' | translate }}</a>
+      @if (auth.can('payments.view') && auth.opens('statistics')) { <a mat-button routerLink="/statistics"><mat-icon>bar_chart</mat-icon>{{ 'nav.statistics' | translate }}</a> }
+      @if (auth.opens('categories')) { <a mat-button routerLink="/categories"><mat-icon>category</mat-icon>{{ 'categories.title' | translate }}</a> }
     </div>
     <app-state [loading]="recent.loading() && !recent.data()" [error]="recent.error()" (retry)="recent.load()" />
     @if (recent.data(); as r) {

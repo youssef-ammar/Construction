@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, P
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { RequirePermission } from '../../access/decorators';
 import { Actor, Client, ClientInfo, CurrentActor } from '../../common/request';
-import { CreateUserDto, SetOverridesDto, SetRolesDto, UpdateUserDto, UserQuery } from './dto';
+import { CreateUserDto, SetAccessDto, SetOverridesDto, SetRolesDto, UpdateUserDto, UserQuery } from './dto';
 import { UsersService } from './users.service';
 
 @ApiTags('users')
@@ -48,6 +48,14 @@ export class UsersController {
   @RequirePermission('users.assign') @Put(':id/roles')
   setRoles(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SetRolesDto, @ClientInfo() c: Client) {
     return this.users.setRoles(a, id, dto.roleIds, c);
+  }
+
+  @RequirePermission('permissions.manage') @Get(':id/access')
+  access(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string) { return this.users.access(a, id); }
+
+  @RequirePermission('permissions.manage') @Put(':id/access') @HttpCode(204)
+  setAccess(@CurrentActor() a: Actor, @Param('id', ParseUUIDPipe) id: string, @Body() dto: SetAccessDto, @ClientInfo() c: Client) {
+    return this.users.setAccess(a, id, dto, c);
   }
 
   @RequirePermission('permissions.manage') @Get(':id/overrides')

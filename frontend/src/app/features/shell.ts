@@ -1,3 +1,4 @@
+import { pagesFor } from '../core/pages';
 import { BreakpointObserver } from '@angular/cdk/layout';
 import { Component, computed, inject, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -139,11 +140,14 @@ export class Shell {
       { path: '/workforce', group: 'nav.groupPeople', label: 'nav.workforce', icon: 'engineering', show: !!me?.permissions.any.includes('employees.view') },
       { path: '/clients', group: 'nav.groupDelivery', label: 'nav.clients', icon: 'handshake', show: this.auth.can('projects.view') },
       { path: '/users', group: 'nav.groupPeople', label: 'nav.users', icon: 'group', show: this.auth.can('users.view') },
-      { path: '/roles', group: 'nav.groupAdmin', label: 'nav.roles', icon: 'admin_panel_settings', show: this.auth.can('roles.view') },
       { path: '/company', group: 'nav.groupAdmin', label: 'nav.company', icon: 'business', show: this.auth.can('company.view') },
       { path: '/audit', group: 'nav.groupAdmin', label: 'nav.audit', icon: 'history', show: this.auth.can('audit.view') },
       { path: '/platform', group: 'nav.groupAdmin', label: 'nav.platform', icon: 'domain_add', show: !!me?.isPlatformAdmin },
-    ].filter((i) => i.show);
+    ].filter((i) => {
+      // With pages, the owner's choice decides what the menu lists.
+      const owners = me?.pages && pagesFor(i.path);
+      return owners ? owners.some((p) => p in me.pages!) : i.show;
+    });
   });
   readonly groups = computed(() =>
     ['nav.groupSetup', 'nav.groupDaily', 'nav.groupWork', 'nav.groupMoney', 'nav.groupDelivery', 'nav.groupPeople', 'nav.groupAdmin']
